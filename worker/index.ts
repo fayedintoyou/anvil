@@ -33,7 +33,7 @@ async function interactions(request: Request, env: Env, url: URL, ctx: Execution
   return new Response('Unknown interaction.', { status: 400 });
 }
 
-/** /g/<server>/<key>, the guild page's address. The key is made by /anvil and keeps the page unlisted. */
+/** /g/<server>/<key>, the guild page's address. The key is made by /page and keeps the page unlisted. */
 async function guildFor(env: Env, parts: string[]) {
   const [id, key] = parts;
   if (!GUILD_ID.test(id ?? '') || !PAGE_KEY.test(key ?? '')) return undefined;

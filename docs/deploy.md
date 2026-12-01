@@ -45,6 +45,6 @@ npx wrangler tail anvil                                                # live lo
 - A server's object holds its characters' names, professions, skills and logged recipes, and for each
   character the Discord id and display name of the person who logged it. Nothing else: anvil doesn't
   read messages or member lists.
-- The guild page is at `/g/<server id>/<key>`, the key random and made by the first `/anvil`. Anyone with
+- The guild page is at `/g/<server id>/<key>`, the key random and made by the first `/page` or `/help`. Anyone with
   the link can read the page; nobody can change anything from it. Pages send `X-Robots-Tag: noindex`.
 - To wipe a server's data, delete its characters with `/prof forget`, or ask Faye.

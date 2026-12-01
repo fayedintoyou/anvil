@@ -15,7 +15,7 @@ const MANAGE_GUILD = String(1 << 5);
  *  wants optional options after the required ones, which is why it comes last where it's optional. */
 const character = (required = false) => ({
   name: 'character',
-  description: required ? 'Your character’s name' : 'Your character’s name; leave it out for the one you last changed',
+  description: required ? 'Your character’s name' : 'Your character’s name; needed once, then your last one is used',
   type: STRING,
   required,
   autocomplete: true,
@@ -39,19 +39,37 @@ const recipe = (description: string) => ({
   autocomplete: true,
 });
 
+/** /help's topics. The text for each is in format.ts. */
+export const HELP_TOPICS = [
+  { key: 'start', name: 'How it works' },
+  { key: 'logging', name: 'Logging recipes' },
+  { key: 'asking', name: 'Asking for things' },
+  { key: 'raids', name: 'Raids and cooldowns' },
+  { key: 'officers', name: 'For officers' },
+] as const;
+export type HelpTopic = (typeof HELP_TOPICS)[number]['key'];
+
 export const COMMANDS = [
   {
+    name: 'help',
+    description: 'New here? How anvil works and what each command does',
+    options: [
+      { name: 'topic', description: 'Leave it out for the basics', type: STRING, required: false, choices: HELP_TOPICS.map((t) => ({ name: t.name, value: t.key })) },
+      { name: 'share', description: 'Post it in the channel for everyone, not just you', type: BOOLEAN, required: false },
+    ],
+  },
+  {
     name: 'whocan',
-    description: 'Who in the guild can craft something',
+    description: 'Who in the guild can make something',
     options: [recipe('What you want made (a Wowhead link works too)')],
   },
   {
     name: 'prof',
-    description: 'Your characters’ professions',
+    description: 'Start here: your characters’ professions and skill levels',
     options: [
       {
         name: 'set',
-        description: 'Set a character’s skill in a profession (adds the character if it’s new)',
+        description: 'Your skill in a profession; adds the character if it’s new',
         type: SUBCOMMAND,
         options: [
           professionChoice,
@@ -75,13 +93,13 @@ export const COMMANDS = [
   },
   {
     name: 'recipe',
-    description: 'Recipes a skill level doesn’t cover: drops, vendor patterns, reputation, campsites',
+    description: 'Recipes a trainer doesn’t teach: drops, vendor patterns, reputation, campsites',
     options: [
       {
         name: 'add',
-        description: 'Log a recipe a character has learned',
+        description: 'Log a drop or vendor recipe; leave it blank to paste a list',
         type: SUBCOMMAND,
-        options: [recipe('The recipe'), character()],
+        options: [{ ...recipe('The recipe; leave it out to paste a list, one per line'), required: false }, character()],
       },
       {
         name: 'remove',
@@ -90,14 +108,8 @@ export const COMMANDS = [
         options: [recipe('The recipe'), character()],
       },
       {
-        name: 'bulk',
-        description: 'Paste a list of recipes, one per line, to log them all at once',
-        type: SUBCOMMAND,
-        options: [character()],
-      },
-      {
         name: 'edit',
-        description: 'A private link to tick off a character’s recipes on the web',
+        description: 'A private web checklist of a character’s recipes',
         type: SUBCOMMAND,
         options: [character()],
       },
@@ -105,7 +117,7 @@ export const COMMANDS = [
   },
   {
     name: 'want',
-    description: 'Ask the guild for something made: pings the people who can craft it',
+    description: 'Ask for something made; pings who can craft it',
     options: [
       recipe('What you want made (a Wowhead link works too)'),
       { name: 'quantity', description: 'How many', type: INTEGER, required: false, min_value: 1, max_value: 200 },
@@ -123,7 +135,7 @@ export const COMMANDS = [
     options: [
       {
         name: 'reminders',
-        description: 'Whether anvil may message you when your entries go a month without an update',
+        description: 'A message if your entries go a month without an update: on or off',
         type: BOOLEAN,
         required: false,
       },
@@ -131,7 +143,7 @@ export const COMMANDS = [
   },
   {
     name: 'bounty',
-    description: 'Recipes the guild wants found: on the board, and called out when someone logs one',
+    description: 'Recipes the guild wants found',
     options: [
       {
         name: 'add',
@@ -148,32 +160,25 @@ export const COMMANDS = [
   },
   {
     name: 'raid',
-    description: 'Raid consumables: what a raid needs, who can make it, and buttons to ask',
+    description: 'What a raid needs from the crafters, with buttons to ask',
     options: [
-      {
-        name: 'prep',
-        description: 'What the guild’s crafters need to make for a raid',
-        type: SUBCOMMAND,
-        options: [
-          { name: 'raid', description: 'Which raid', type: STRING, required: true, choices: RAIDS.map((r) => ({ name: r.name, value: r.key })) },
-          { name: 'muster', description: 'The muster poll for it, to count who’s coming', type: STRING, required: false, max_length: 200 },
-          { name: 'raiders', description: 'How many are coming, if there’s no muster poll', type: INTEGER, required: false, min_value: 5, max_value: 40 },
-        ],
-      },
+      { name: 'raid', description: 'Which raid', type: STRING, required: true, choices: RAIDS.map((r) => ({ name: r.name, value: r.key })) },
+      { name: 'muster', description: 'The muster poll for it, to count who’s coming', type: STRING, required: false, max_length: 200 },
+      { name: 'raiders', description: 'How many are coming, if there’s no muster poll', type: INTEGER, required: false, min_value: 5, max_value: 40 },
     ],
   },
   {
     name: 'level',
-    description: 'What still gives skill-ups at your skill, starting with things guildies have asked for',
+    description: 'Recipes that still give you skill-ups, guild requests first',
     options: [professionChoice, character()],
   },
   {
     name: 'alt',
-    description: 'Which professions the guild is short of, for a new alt',
+    description: 'Professions the guild is short of, for a new alt',
   },
   {
     name: 'cooldown',
-    description: 'Mooncloth, transmutes, the Salt Shaker: when they’re ready again',
+    description: 'When Mooncloth, transmutes and the Salt Shaker are ready again',
     options: [
       {
         name: 'used',
@@ -190,13 +195,13 @@ export const COMMANDS = [
   },
   {
     name: 'board',
-    description: 'Post the crafting board in this channel; anvil keeps it up to date (needs Manage Server)',
+    description: 'Post the self-updating crafting board here (officers)',
     default_member_permissions: MANAGE_GUILD,
     options: [{ name: 'stop', description: 'Take the board down instead', type: BOOLEAN, required: false }],
   },
   {
-    name: 'anvil',
-    description: 'The guild’s crafting page, and how to use anvil',
+    name: 'page',
+    description: 'The guild’s crafting page, with every crafter and a search',
     options: [
       { name: 'title', description: 'Name the guild page (needs Manage Server)', type: STRING, required: false, max_length: 60 },
     ],

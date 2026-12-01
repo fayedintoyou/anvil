@@ -61,7 +61,7 @@ export function GuildPage({ id, pageKey }: { id: string; pageKey: string }) {
         <h1 className="title">{error === 'missing' ? 'No page here' : 'Couldn’t load the page'}</h1>
         <p className="lede">
           {error === 'missing'
-            ? 'This link isn’t a guild page. In your Discord server, type /anvil for the right one.'
+            ? 'This link isn’t a guild page. In your Discord server, type /page for the right one.'
             : 'Something went wrong. Try again in a moment.'}
         </p>
       </main>

@@ -6,7 +6,7 @@ import { professionName } from '../src/core/professions';
 import { whoCan } from '../src/core/whocan';
 import { buttons, type Button } from './discord';
 
-// /raid prep: what a raid needs from the guild's crafters, for this many raiders, who can make each, and
+// /raid: what a raid needs from the guild's crafters, for this many raiders, who can make each, and
 // buttons to ask for it. Headcount comes from a muster poll when one is linked.
 
 const byName = new Map(RECIPES.map((r) => [r.name, r]));

@@ -243,6 +243,7 @@ export class GuildObject extends DurableObject<Env> {
 
   async setSkill(actor: Actor, name: string, prof: ProfessionId, skill: number): Promise<Outcome> {
     let row = this.row(name);
+    let isNew = false;
     if (row && row.owner !== actor.id && !actor.manager) {
       return { ok: false, error: `${row.name} belongs to ${row.owner_name}. Only they, or someone with Manage Server, can change it.` };
     }
@@ -256,6 +257,7 @@ export class GuildObject extends DurableObject<Env> {
       const limit = checkPrimaryLimit(skills, prof);
       if (!limit.ok) return limit;
     } else {
+      isNew = true;
       this.sql.exec(
         'INSERT INTO characters (key, name, owner, owner_name, updated) VALUES (?, ?, ?, ?, ?)',
         nameKey(name),
@@ -273,7 +275,11 @@ export class GuildObject extends DurableObject<Env> {
     if (skill > (before ?? 0)) this.logEvent('skill', row, { profession: prof, before: before ?? 0, after: skill });
     this.touch(row.key, actor);
     await this.changed();
-    return { ok: true, message: `${row.name}: ${professionName(prof)} ${skill}.` };
+    // A new character's first reply says what comes next.
+    const next = isNew
+      ? ' Everything a trainer teaches up to that skill counts already. Log drops and vendor patterns with `/recipe add`; `/help` explains the rest.'
+      : '';
+    return { ok: true, message: `${row.name}: ${professionName(prof)} ${skill}.${next}` };
   }
 
   async dropProfession(actor: Actor, name: string, prof: ProfessionId): Promise<Outcome> {

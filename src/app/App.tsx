@@ -14,7 +14,7 @@ export function App() {
     <main className="page narrow">
       <Wordmark />
       <h1 className="title">Nothing here</h1>
-      <p className="lede">This address isn’t a guild page. In your Discord server, type /anvil for the link.</p>
+      <p className="lede">This address isn’t a guild page. In your Discord server, type /page for the link.</p>
     </main>
   );
 }
@@ -49,7 +49,7 @@ function Home() {
           recipes.
         </li>
         <li>
-          <code>/whocan</code> anything. <code>/anvil</code> links the guild’s page, with every crafter and the recipes
+          <code>/whocan</code> anything. <code>/page</code> links the guild’s page, with every crafter and the recipes
           nobody has yet.
         </li>
       </ul>
