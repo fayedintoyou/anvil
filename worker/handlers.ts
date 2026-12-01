@@ -122,8 +122,11 @@ export async function autocomplete(env: Env, i: Interaction) {
     };
     const found = searchRecipes(typed, filter).map(toChoice);
     const counted = searchRecipes(typed, trainer, 25 - found.length).map(trainerChoice);
-    const out = searchRecipes(typed, blocked, 25 - found.length - counted.length).map(blockedChoice);
-    return choices([...found, ...counted, ...out]);
+    // Short of skill in a profession the character has comes before a profession it doesn't have.
+    const shown = [...found, ...counted];
+    const short = searchRecipes(typed, (r) => blocked(r) && c!.skills[r.prof] !== undefined, 25 - shown.length);
+    const missing = searchRecipes(typed, (r) => blocked(r) && c!.skills[r.prof] === undefined, 25 - shown.length - short.length);
+    return choices([...shown, ...[...short, ...missing].map(blockedChoice)]);
   }
   return choices([]);
 }
