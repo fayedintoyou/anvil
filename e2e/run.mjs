@@ -255,7 +255,9 @@ try {
   assert.deepEqual(chars.map((c) => c.value), ['Thalia']);
   const moon = await suggest('faye', 'recipe', 'add', { character: 'Thalia', recipe: 'moonclo' }, 'recipe');
   assert.ok(moon.some((c) => c.value === MOONCLOTH), 'Mooncloth is offered at 250 tailoring');
-  assert.ok(!moon.some((c) => c.value === MOONCLOTH_ROBE), 'the robe needs 275, so it isn’t');
+  const robe = moon.find((c) => c.value === MOONCLOTH_ROBE);
+  assert.equal(robe?.name, 'Mooncloth Robe · needs Tailoring 275, Thalia has 250: /prof set', 'the robe needs 275, so it comes last, saying why');
+  assert.ok(moon.indexOf(robe) > moon.findIndex((c) => c.value === MOONCLOTH), 'after the ones that can be added');
   const silk = await suggest('faye', 'recipe', 'add', { character: 'Thalia', recipe: 'bolt of silk' }, 'recipe');
   assert.match(silk[0]?.name ?? '', /Bolt of Silk Cloth · counted from your skill, nothing to log/, 'trainer recipes are listed, saying they count already');
   r = await run('faye', 'recipe', 'add', { character: 'Thalia', recipe: SILK_BOLT });
@@ -282,7 +284,9 @@ try {
   r = await run('brakka', 'prof', 'set', { profession: 'tailoring', skill: 95 });
   assert.match(r.text, /^Morwen: Tailoring 95/, 'with two characters, the one changed last');
   const brakkaMoon = await suggest('brakka', 'recipe', 'add', { recipe: 'moonclo' }, 'recipe');
-  assert.equal(brakkaMoon.length, 0, 'autocomplete goes by that character too: Morwen can’t learn Mooncloth');
+  assert.match(brakkaMoon.find((c) => c.value === MOONCLOTH)?.name ?? '', /needs Tailoring 230, Morwen has 95/, 'autocomplete goes by that character too: Morwen can’t learn Mooncloth yet');
+  const brakkaLw = await suggest('brakka', 'recipe', 'add', { character: 'Morwen', recipe: 'devilsaur leggings' }, 'recipe');
+  assert.match(brakkaLw[0]?.name ?? '', /needs Leatherworking \d+, Morwen has no Leatherworking: \/prof set/, 'a profession not logged at all says so');
   await run('brakka', 'prof', 'set', { character: 'Morwen', profession: 'tailoring', skill: 90 });
 
   // Asking.

@@ -107,8 +107,23 @@ export async function autocomplete(env: Env, i: Interaction) {
       const why = has !== undefined && has >= r.skill ? 'counted from your skill' : `trainer, at ${professionName(r.prof)} ${r.skill}`;
       return { name: `${recipeLabel(r)} · ${why}, nothing to log`, value: String(r.id) };
     };
+    // Recipes the character can't add yet: listed last with the reason, so a skill that's out of date
+    // doesn't look like anvil missing the recipe.
+    const blocked = (r: Recipe) =>
+      Boolean(c) && isNotable(r) && !c!.recipes.includes(r.id) && !(c!.skills[r.prof]! >= r.skill);
+    const blockedChoice = (r: Recipe) => {
+      const has = c!.skills[r.prof];
+      const why = has === undefined ? `${c!.name} has no ${professionName(r.prof)}` : `${c!.name} has ${has}`;
+      const reason = ` · needs ${professionName(r.prof)} ${r.skill}, ${why}: /prof set`;
+      // Discord cuts names at 100: trim the recipe's label rather than the reason.
+      const label = recipeLabel(r);
+      const room = 100 - reason.length;
+      return { name: (label.length > room ? `${label.slice(0, room - 1)}…` : label) + reason, value: String(r.id) };
+    };
     const found = searchRecipes(typed, filter).map(toChoice);
-    return choices([...found, ...searchRecipes(typed, trainer, 25 - found.length).map(trainerChoice)]);
+    const counted = searchRecipes(typed, trainer, 25 - found.length).map(trainerChoice);
+    const out = searchRecipes(typed, blocked, 25 - found.length - counted.length).map(blockedChoice);
+    return choices([...found, ...counted, ...out]);
   }
   return choices([]);
 }
