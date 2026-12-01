@@ -36,7 +36,7 @@ no addon to install and nothing to export from the game:
 - **`/help`**: how anvil works, in three steps, for someone who missed the conversation. `topic:` covers
   logging, asking, raids and cooldowns, and officers' commands; `share:True` posts it in the channel, to
   answer someone's question for everyone.
-- **`/anvil`**: the guild's page: every crafter's skill, a search, and the recipes nobody has yet, to farm
+- **`/page`**: the guild's page: every crafter's skill, a search, and the recipes nobody has yet, to farm
   or buy toward. The link unfurls in Discord.
 - **`/board`**: a message in a channel of your choosing, with every profession's crafters, that anvil edits
   itself as people log things. Manage Server only.

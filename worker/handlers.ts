@@ -184,7 +184,7 @@ export async function command(env: Env, i: Interaction, origin: string) {
     return reply(await g.setBoard(actor, i.guild_id, i.channel_id, origin));
   }
 
-  if (name === 'anvil') {
+  if (name === 'page') {
     const title = get(options, 'title');
     let named = '';
     if (typeof title === 'string' && title.trim()) {

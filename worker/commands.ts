@@ -207,8 +207,8 @@ export const COMMANDS = [
     options: [{ name: 'stop', description: 'Take the board down instead', type: BOOLEAN, required: false }],
   },
   {
-    name: 'anvil',
-    description: 'The guild’s crafting page (/help explains the commands)',
+    name: 'page',
+    description: 'The guild’s crafting page: every crafter, a search, and the recipes nobody has yet',
     options: [
       { name: 'title', description: 'Name the guild page (needs Manage Server)', type: STRING, required: false, max_length: 60 },
     ],

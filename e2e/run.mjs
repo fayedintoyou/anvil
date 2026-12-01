@@ -316,18 +316,18 @@ try {
   assert.match(r.text, /\*\*Thalia\*\*: Alchemy 300, Tailoring 255, Cooking 150\n {2}Logged: Mooncloth/);
 
   // The page.
-  r = await run('faye', 'anvil', null, { title: 'Lamplight' });
+  r = await run('faye', 'page', null, { title: 'Lamplight' });
   assert.match(r.text, /needs Manage Server/);
-  r = await run('officer', 'anvil', null, { title: 'Lamplight Crafters' });
+  r = await run('officer', 'page', null, { title: 'Lamplight Crafters' });
   assert.match(r.text, /^The page is now called \*\*Lamplight Crafters\*\*\./, 'renaming says so');
   // wrangler dev answers as the route's host, as production will; the page itself is loaded from here.
   const pagePath = /https?:\/\/anvil\.fayelore\.com(\/g\/\d+\/[a-z0-9]{12})/.exec(r.text)?.[1];
   assert.ok(pagePath, `the reply links the guild page: ${r.text}`);
   const pageUrl = `${BASE}${pagePath}`;
-  const again = await run('faye', 'anvil');
+  const again = await run('faye', 'page');
   assert.doesNotMatch(again.text, /now called/, 'no rename, no mention of one');
   assert.ok(again.text.includes(pagePath), 'the link stays the same');
-  assert.match(again.text, /`\/help` explains how it works/, '/anvil points newcomers at /help');
+  assert.match(again.text, /`\/help` explains how it works/, '/page points newcomers at /help');
 
   // /help: the basics for someone who missed the conversation, then a topic each for the rest.
   r = await run('brakka', 'help');

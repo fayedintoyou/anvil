@@ -60,7 +60,7 @@ export function craftersText(prof: ProfessionId, roster: Roster): string {
     const old = isStale(c) ? ` · not updated since ${ago(c.updated)}` : '';
     return `- **${c.name}** ${c.skills[prof]} (<@${c.owner}>)${extra}${old}`;
   });
-  if (people.length > 25) lines.push(`…and ${people.length - 25} more on the guild page (/anvil).`);
+  if (people.length > 25) lines.push(`…and ${people.length - 25} more on the guild page (/page).`);
   return [`**${professionName(prof)}** · ${people.length} crafter${people.length === 1 ? '' : 's'}`, ...lines].join('\n');
 }
 
@@ -114,7 +114,7 @@ const HELP: Record<HelpTopic, string[]> = {
     '**For officers** (needs Manage Server)',
     '- `/board`: a message in this channel that anvil keeps up to date, with every profession’s crafters, open requests, bounties and cooldowns. Run it in another channel to move it; `/board stop:True` takes it down.',
     '- `/bounty add`, `/bounty remove`: put a recipe nobody has on the board; anvil calls out whoever logs it.',
-    '- `/anvil title:`: name the guild page.',
+    '- `/page title:`: name the guild page.',
     '- Officers can change anyone’s characters, to tidy up after someone leaves.',
   ],
 };
