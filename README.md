@@ -10,8 +10,8 @@ no addon to install and nothing to export from the game:
   on its own, so for most recipes that's all there is to log.
 - **`/recipe add`**: the recipes a skill doesn't cover, like drops, vendor patterns, quest rewards and
   campsite recipes. Autocomplete only offers ones the character has the skill for and still needs to log.
-- **`/recipe bulk`** and **`/recipe edit`**: for a lot at once. Bulk opens a box to paste a list into, one
-  recipe per line ("Pattern:" and the like are fine); edit sends a private link, good for two hours, to a
+- **For a lot at once**: `/recipe add` with the recipe left out opens a box to paste a list into, one recipe
+  per line ("Pattern:" and the like are fine); `/recipe edit` sends a private link, good for two hours, to a
   checklist of every recipe the character could have.
 - **`/want`**: asks for something in the channel, with what it takes, and pings the people whose characters
   can make it. They press **I'll make it**, then **Done**, which pings the asker. Open ones are on the board.
@@ -33,8 +33,11 @@ no addon to install and nothing to export from the game:
 - **`/whocan`**: who can make something, answered in the channel. It names who has logged it or has the
   skill for it, and when a recipe nobody has turns up, who has the skill to learn it.
 - **`/crafters`**, **`/mine`**: everyone in a profession; what you've logged.
-- **`/anvil`**: how to use it, and the guild's page: every crafter's skill, a search, and the recipes nobody
-  has yet, to farm or buy toward. The link unfurls in Discord.
+- **`/help`**: how anvil works, in three steps, for someone who missed the conversation. `topic:` covers
+  logging, asking, raids and cooldowns, and officers' commands; `share:True` posts it in the channel, to
+  answer someone's question for everyone.
+- **`/anvil`**: the guild's page: every crafter's skill, a search, and the recipes nobody has yet, to farm
+  or buy toward. The link unfurls in Discord.
 - **`/board`**: a message in a channel of your choosing, with every profession's crafters, that anvil edits
   itself as people log things. Manage Server only.
 - Recipe names link to Wowhead's WoW Forever database. Characters nobody has updated in 30 days show faded on

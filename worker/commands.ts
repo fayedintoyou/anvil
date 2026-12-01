@@ -39,7 +39,25 @@ const recipe = (description: string) => ({
   autocomplete: true,
 });
 
+/** /help's topics. The text for each is in format.ts. */
+export const HELP_TOPICS = [
+  { key: 'start', name: 'How it works' },
+  { key: 'logging', name: 'Logging recipes' },
+  { key: 'asking', name: 'Asking for things' },
+  { key: 'raids', name: 'Raids and cooldowns' },
+  { key: 'officers', name: 'For officers' },
+] as const;
+export type HelpTopic = (typeof HELP_TOPICS)[number]['key'];
+
 export const COMMANDS = [
+  {
+    name: 'help',
+    description: 'How anvil works, and what each command does: start here',
+    options: [
+      { name: 'topic', description: 'Leave it out for the basics', type: STRING, required: false, choices: HELP_TOPICS.map((t) => ({ name: t.name, value: t.key })) },
+      { name: 'share', description: 'Post it in the channel for everyone, not just you', type: BOOLEAN, required: false },
+    ],
+  },
   {
     name: 'whocan',
     description: 'Who in the guild can craft something',
@@ -79,21 +97,15 @@ export const COMMANDS = [
     options: [
       {
         name: 'add',
-        description: 'Log a recipe a character has learned',
+        description: 'Log a recipe a character has learned; leave the recipe out to paste a whole list',
         type: SUBCOMMAND,
-        options: [recipe('The recipe'), character()],
+        options: [{ ...recipe('The recipe; leave it out to paste a list, one per line'), required: false }, character()],
       },
       {
         name: 'remove',
         description: 'Take a logged recipe off a character',
         type: SUBCOMMAND,
         options: [recipe('The recipe'), character()],
-      },
-      {
-        name: 'bulk',
-        description: 'Paste a list of recipes, one per line, to log them all at once',
-        type: SUBCOMMAND,
-        options: [character()],
       },
       {
         name: 'edit',
@@ -196,7 +208,7 @@ export const COMMANDS = [
   },
   {
     name: 'anvil',
-    description: 'The guild’s crafting page, and how to use anvil',
+    description: 'The guild’s crafting page (/help explains the commands)',
     options: [
       { name: 'title', description: 'Name the guild page (needs Manage Server)', type: STRING, required: false, max_length: 60 },
     ],

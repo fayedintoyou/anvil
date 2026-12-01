@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { COMMANDS, HELP_TOPICS } from '../worker/commands.ts';
 
 const CHROME =
   process.env.CHROME ??
@@ -178,7 +179,7 @@ async function press(who, customId) {
   return { updated: body.type === 7, text: body.data.content, buttons: (body.data.components?.[0]?.components ?? []).map((c) => c.custom_id), data: body.data };
 }
 
-/** A command answered with a pop-up rather than a message (/recipe bulk). */
+/** A command answered with a pop-up rather than a message (/recipe add with no recipe). */
 async function openModal(who, name, sub, values = {}) {
   const options = sub ? [{ name: sub, type: 1, options: opts(values) }] : opts(values);
   const body = await (await post(interaction(who, 2, name, options))).json();
@@ -326,6 +327,32 @@ try {
   const again = await run('faye', 'anvil');
   assert.doesNotMatch(again.text, /now called/, 'no rename, no mention of one');
   assert.ok(again.text.includes(pagePath), 'the link stays the same');
+  assert.match(again.text, /`\/help` explains how it works/, '/anvil points newcomers at /help');
+
+  // /help: the basics for someone who missed the conversation, then a topic each for the rest.
+  r = await run('brakka', 'help');
+  assert.ok(r.ephemeral, 'help is just for the person asking');
+  assert.match(r.text, /^\*\*How anvil works\*\*/);
+  assert.match(r.text, /\*\*1\. Log your professions\.\*\* `\/prof set`[\s\S]*\*\*2\.[\s\S]*`\/recipe add`[\s\S]*\*\*3\. Ask for things\.\*\* `\/whocan`/);
+  assert.ok(r.text.includes(pagePath), 'with the guild page');
+  r = await run('faye', 'help', null, { topic: 'asking', share: true });
+  assert.ok(!r.ephemeral, 'share:True posts it for everyone');
+  assert.match(r.text, /^\*\*Finding a crafter\*\*/);
+  assert.match(r.text, /More with `\/help topic:` how it works · logging recipes · raids and cooldowns · for officers/);
+  // Every command and subcommand is explained somewhere, and help names nothing that doesn't exist.
+  const helped = [];
+  for (const t of HELP_TOPICS) {
+    const { text } = await run('faye', 'help', null, { topic: t.key });
+    assert.ok(!text.endsWith('\n…'), `the ${t.key} topic fits in one message, uncut`);
+    helped.push(text);
+  }
+  const named = new Set(helped.join('\n').match(/(?<=`\/)[a-z]+(?: [a-z]+(?![a-z:]))?/g));
+  const real = COMMANDS.flatMap((c) => {
+    const subs = (c.options ?? []).filter((o) => o.type === 1).map((o) => `${c.name} ${o.name}`);
+    return subs.length ? subs : [c.name];
+  });
+  for (const cmd of real) assert.ok(named.has(cmd), `help explains /${cmd}`);
+  for (const n of named) assert.ok(real.includes(n) || COMMANDS.some((c) => c.name === n), `help names /${n}, which is a real command`);
 
   const html = await (await fetch(pageUrl)).text();
   assert.match(html, /<meta property="og:title" content="Lamplight Crafters"/, 'the link unfurls with the name');
@@ -409,7 +436,7 @@ try {
   // Lots to log: a pasted list, then the private checklist page.
   await run('faye', 'prof', 'set', { character: 'Ysolde', profession: 'alchemy', skill: 300 });
   await run('faye', 'prof', 'set', { character: 'Ysolde', profession: 'tailoring', skill: 250 });
-  const form = await openModal('faye', 'recipe', 'bulk');
+  const form = await openModal('faye', 'recipe', 'add');
   assert.equal(form.custom_id, 'bulk:Ysolde', 'the paste box is for the character last changed');
   r = await submitModal(
     'faye',

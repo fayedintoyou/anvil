@@ -30,7 +30,7 @@ Discord.
 7. **Installation**: under Guild Install, the scopes `applications.commands` (and `bot`, for an icon in the
    member list) with no permissions. Open the install link and add anvil to the guild's server.
 
-Then, in the server: `/anvil` for help and the page link, `/prof set` to start.
+Then, in the server: `/help` for how it works, `/anvil` for the page link, `/prof set` to start.
 
 ## Locally
 

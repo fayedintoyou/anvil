@@ -7,6 +7,7 @@ import { colourAt, makesCount, reagentText } from '../src/core/crafting';
 import { RECIPES } from '../src/core/recipes';
 import type { Changes, CooldownTimer, RequestRow } from './guild-object';
 import { buttons, type Button } from './discord';
+import { HELP_TOPICS, type HelpTopic } from './commands';
 
 // Discord replies, as Discord markdown. Times use Discord's <t:…:R> so each reader sees "3 days ago".
 
@@ -78,18 +79,56 @@ export function mineText(characters: Character[]): string {
     .join('\n');
 }
 
-export const HELP = [
-  'anvil keeps track of who in the guild can craft what.',
-  '- `/prof set`: your character’s profession and skill. Every recipe a trainer teaches up to that skill counts automatically. Name the character once; after that anvil uses the one you last changed.',
-  '- `/recipe add`: recipes a skill doesn’t cover, like drops, vendor patterns, quests and campsite recipes.',
-  '- `/recipe bulk`: paste a whole list at once. `/recipe edit`: a private page to tick them off.',
-  '- `/whocan`: who can make something. `/want`: ask for it, pinging the people who can; they press a button to take it on.',
-  '- `/bounty`: recipes the guild wants found. `/level`: what still skills you up. `/alt`: what the guild is short of.',
-  '- `/raid prep`: what a raid needs from the crafters, with a muster poll’s headcount.',
-  '- `/cooldown used`: after a Mooncloth, transmute or Salt Shaker, so anvil can tell you when it’s ready.',
-  '- `/crafters`: everyone with a profession. `/mine`: what you’ve logged.',
-  '- `/board`: a message in a channel that anvil keeps up to date (Manage Server).',
-].join('\n');
+const HELP: Record<HelpTopic, string[]> = {
+  start: [
+    '**How anvil works**',
+    'anvil keeps track of who in the guild can craft what, so anyone can ask for something and reach the people who can make it. It all happens here in Discord, with nothing to install.',
+    '',
+    '**1. Log your professions.** `/prof set` with the profession, your skill and your character’s name. Every recipe a trainer teaches up to that skill counts on its own. Name the character once; after that anvil uses the one you last changed.',
+    '**2. Add what a trainer doesn’t teach.** Drops, vendor patterns, reputation and campsite recipes: `/recipe add`. Leave the recipe out to paste a whole list, or use `/recipe edit` for a checklist on the web.',
+    '**3. Ask for things.** `/whocan` shows who can make something. `/want` asks for it and pings them; they press a button to take it on, and you’re pinged when it’s done.',
+  ],
+  logging: [
+    '**Logging your characters**',
+    '- `/prof set`: a profession and skill level. Adds the character if it’s new; run it again when you skill up.',
+    '- `/prof drop`: take a profession off. `/prof forget`: remove a character and everything logged for it.',
+    '- `/recipe add`: a recipe your skill doesn’t cover. Autocomplete offers the ones you have the skill for and haven’t logged. Leave the recipe out to paste a list, one per line.',
+    '- `/recipe edit`: a private link to a checklist of every recipe the character could have, good for two hours.',
+    '- `/recipe remove`: take a logged recipe off.',
+    '- `/mine`: what you’ve logged. `/level`: what still gives skill-ups, starting with things guildies have asked for.',
+    'Leave `character:` out and anvil uses the one you last changed. Only you, or an officer, can change your characters. If they go a month without an update, anvil messages you once to check; `/mine reminders:False` stops that.',
+  ],
+  asking: [
+    '**Finding a crafter**',
+    '- `/whocan`: who can make something, answered in the channel. Type part of the name, or paste a Wowhead or in-game link.',
+    '- `/want`: ask for it. It lists what it takes and pings the people who can make it; add `quantity:` for a batch and `note:` for anything else. Whoever presses **I’ll make it** takes it on, and **Done** pings you.',
+    '- `/crafters`: everyone with a profession, highest skill first.',
+    '- `/bounty list`: recipes the guild wants found. `/alt`: which professions the guild is short of, for a new alt.',
+  ],
+  raids: [
+    '**Raids and cooldowns**',
+    '- `/raid prep`: what a raid needs from the crafters (resistance potions, flasks, healing and mana) for its headcount. Paste the muster poll’s link to count who’s coming. Each item has a button to ask for it.',
+    '- `/cooldown used`: after a Mooncloth, a transmute or the Salt Shaker; anvil messages you when it’s ready. `/cooldown list`: everyone’s, and when they’re ready.',
+  ],
+  officers: [
+    '**For officers** (needs Manage Server)',
+    '- `/board`: a message in this channel that anvil keeps up to date, with every profession’s crafters, open requests, bounties and cooldowns. Run it in another channel to move it; `/board stop:True` takes it down.',
+    '- `/bounty add`, `/bounty remove`: put a recipe nobody has on the board; anvil calls out whoever logs it.',
+    '- `/anvil title:`: name the guild page.',
+    '- Officers can change anyone’s characters, to tidy up after someone leaves.',
+  ],
+};
+
+/** /help: one topic, then where to read more and the guild page. */
+export function helpText(topic: HelpTopic, pageUrl: string): string {
+  const others = HELP_TOPICS.filter((t) => t.key !== topic).map((t) => t.name.toLowerCase());
+  return [
+    ...HELP[topic],
+    '',
+    `More with \`/help topic:\` ${others.join(' · ')}`,
+    `The guild page, with every crafter and a search: ${pageUrl}`,
+  ].join('\n');
+}
 
 /** /want: the ask, in the channel, pinging whoever can make it (never the person asking). */
 export function wantText(

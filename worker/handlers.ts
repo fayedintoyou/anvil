@@ -16,7 +16,7 @@ import {
   type Option,
 } from './discord';
 import {
-  HELP,
+  helpText,
   altText,
   bountiesText,
   changesText,
@@ -32,6 +32,7 @@ import { COOLDOWNS, recipeFromLink } from '../src/core/crafting';
 import type { RequestAction } from './guild-object';
 import { raid as raidByKey } from '../src/core/raids';
 import { raidPrep, readMuster, type Muster } from './raid';
+import { HELP_TOPICS } from './commands';
 
 const get = (options: Option[], name: string) => options.find((o) => o.name === name)?.value;
 
@@ -193,7 +194,13 @@ export async function command(env: Env, i: Interaction, origin: string) {
       named = `The page is now called **${value}**.\n\n`;
     }
     const key = await g.pageKey();
-    return message(`${named}${HELP}\n\nThe guild page: ${origin}/g/${i.guild_id}/${key}`);
+    return message(`${named}The guild page: ${origin}/g/${i.guild_id}/${key}\nNew to anvil? \`/help\` explains how it works.`);
+  }
+
+  if (name === 'help') {
+    const topic = HELP_TOPICS.find((t) => t.key === get(options, 'topic'))?.key ?? 'start';
+    const page = `${origin}/g/${i.guild_id}/${await g.pageKey()}`;
+    return message(helpText(topic, page), { ephemeral: get(options, 'share') !== true });
   }
 
   const named = get(options, 'character') ?? (sub === 'forget' ? undefined : await g.lastUsed(actor.id));
@@ -227,7 +234,8 @@ export async function command(env: Env, i: Interaction, origin: string) {
     }
   }
 
-  if (name === 'recipe' && sub === 'bulk') {
+  // /recipe add with no recipe: the box to paste a list into.
+  if (name === 'recipe' && sub === 'add' && get(options, 'recipe') === undefined) {
     const c = (await g.roster()).characters.find((x) => nameKey(x.name) === nameKey(character.value));
     if (!c) return message(`Log ${character.value}’s professions first with /prof set.`);
     return modal(`bulk:${c.name}`, `Recipes for ${c.name}`, 'One recipe per line', 'Mooncloth\nPattern: Runecloth Bag\nFlask of the Titans');
@@ -248,7 +256,7 @@ export async function command(env: Env, i: Interaction, origin: string) {
     if (sub === 'remove') return reply(await g.removeRecipe(actor, character.value, r.id));
   }
 
-  return message('I don’t know that command. Try /anvil.');
+  return message('I don’t know that command. Try /help.');
 }
 
 function reply(outcome: { ok: true; message: string } | { ok: false; error: string }) {

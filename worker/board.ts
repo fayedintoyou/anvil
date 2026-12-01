@@ -92,8 +92,8 @@ export function boardMessage(roster: Roster, pageUrl: string, extras: BoardExtra
   const title = (roster.guildName || 'Guild crafters').slice(0, 200);
   const footer = roster.characters.some((c) => isStale(c)) ? `Italic: not updated in ${STALE_DAYS}+ days · anvil · updated` : 'anvil · updated';
   const description = professions.length || fields.length
-    ? `Who can craft what. Log yours with \`/prof set\` and \`/recipe add\`; ask \`/whocan\`. [Recipes and more](${pageUrl}).`
-    : `Nobody’s logged anything yet. Start with \`/prof set\`, and this fills in by itself. [The guild page](${pageUrl}).`;
+    ? `Who can craft what. Log yours with \`/prof set\` and \`/recipe add\`; ask \`/whocan\`. New here? \`/help\`. [Recipes and more](${pageUrl}).`
+    : `Nobody’s logged anything yet. Start with \`/prof set\`, and this fills in by itself; \`/help\` explains the rest. [The guild page](${pageUrl}).`;
   const used =
     title.length +
     description.length +
