@@ -96,7 +96,7 @@ const HELP: Record<HelpTopic, string[]> = {
     '**Logging your characters**',
     '- `/prof set`: a profession and skill level. Adds the character if it’s new; run it again when you skill up.',
     '- `/prof drop`: take a profession off. `/prof forget`: remove a character and everything logged for it.',
-    '- `/recipe add`: a recipe your skill doesn’t cover. Autocomplete offers the ones you have the skill for and haven’t logged. Leave the recipe out to paste a list, one per line.',
+    '- `/recipe add`: a recipe your skill doesn’t cover. Autocomplete offers the ones you have the skill for and haven’t logged first; ones your skill is short for come last, saying what they need, so `/prof set` first if you’ve skilled up. Leave the recipe out to paste a list, one per line.',
     '- `/recipe edit`: a private link to a checklist of every recipe the character could have, good for two hours.',
     '- `/recipe remove`: take a logged recipe off.',
     '- `/mine`: what you’ve logged. `/level`: what still gives skill-ups, starting with things guildies have asked for.',
