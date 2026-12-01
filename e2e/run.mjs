@@ -40,7 +40,7 @@ async function fakeDiscord() {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(body === undefined ? undefined : JSON.stringify(body));
     };
-    // muster's API, for /raid prep: one poll with 14 people.
+    // muster's API, for /raid: one poll with 14 people.
     const poll = /^\/api\/polls\/(\w+)$/.exec(req.url);
     if (poll) return poll[1] === 'abcd2345' ? send(200, { poll: { name: 'Thursday BWL' }, people: Array.from({ length: 14 }, (_, n) => ({ id: `p${n}` })) }) : send(404, { error: 'missing' });
     if (req.url.includes(`/channels/${LOCKED}/`)) return send(403, { code: 50013, message: 'Missing Permissions' });
@@ -227,7 +227,9 @@ try {
   let r = await run('faye', 'prof', 'set', { character: 'thalia', profession: 'tailoring', skill: 250 });
   assert.match(r.text, /Thalia: Tailoring 250/, 'names are capitalised as in the game');
   assert.ok(r.ephemeral, 'changes are answered privately');
-  await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'alchemy', skill: 300 });
+  assert.match(r.text, /counts already\. Log drops and vendor patterns with `\/recipe add`; `\/help` explains the rest\.$/, 'a new character’s first reply says what comes next');
+  r = await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'alchemy', skill: 300 });
+  assert.equal(r.text, 'Thalia: Alchemy 300.', 'after that, just the change');
   r = await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'mining', skill: 10 });
   assert.match(r.text, /already has Alchemy and Tailoring|already has Tailoring and Alchemy/, 'two primaries at most');
   r = await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'cooking', skill: 150 });
@@ -244,7 +246,7 @@ try {
   r = await run('faye', 'prof', 'set', { profession: 'cooking', skill: 150 });
   assert.match(r.text, /^Thalia: Cooking 150/, 'no name: the character you last changed');
   r = await run('brakka', 'prof', 'set', { profession: 'cooking', skill: 1 });
-  assert.match(r.text, /Which character\?/, 'someone with no characters is asked which');
+  assert.match(r.text, /Which character\? Add `character:` with its name this once/, 'someone with no characters is asked which');
   r = await run('faye', 'prof', 'forget', {});
   assert.match(r.text, /Which character\?/, 'forgetting always needs the name');
 
@@ -291,7 +293,7 @@ try {
   r = await run('brakka', 'whocan', null, { recipe: MOONCLOTH });
   assert.match(r.text, /\*\*Thalia\*\* \(<@100000000000000001>\) · logged/);
   r = await run('faye', 'whocan', null, { recipe: FIELD_GUIDE });
-  assert.match(r.text, /Nobody’s logged this one yet/);
+  assert.match(r.text, /Nobody’s logged this one yet\. Officers can put a `\/bounty add` on it\./);
   assert.match(r.text, /learn it if the recipe turns up: Brakka \(140\)/);
   r = await run('faye', 'whocan', null, { recipe: 'mooncloth' });
   assert.ok(r.text.startsWith('[**Mooncloth**](<https://www.wowhead.com/forever/spell=18560>)'), 'a typed name still finds the recipe, linked to Wowhead without a preview');
@@ -448,6 +450,8 @@ try {
   assert.match(r.text, /Already counted from the skill[^\n]*Bolt of Silk Cloth/, 'trainer recipes are said to be counted already');
   assert.match(r.text, /doesn’t have the skill yet: Mooncloth Robe \(Tailoring 275\)/, 'one too high is skipped, not the whole list');
   assert.match(r.text, /Didn’t recognise: “Glorbnax the Unfindable”/);
+  r = await run('brakka', 'recipe', 'add', { character: 'Ysolde' });
+  assert.match(r.text, /Ysolde belongs to Faye/, 'no paste box for someone else’s character');
   r = await submitModal('brakka', 'bulk:Ysolde', 'Runecloth Bag');
   assert.match(r.text, /belongs to Faye/, 'the paste box checks ownership too');
 
@@ -565,7 +569,7 @@ try {
   assert.match(r.text, /- Blacksmithing: nobody/);
 
   // Raid prep, counting heads from a muster poll.
-  r = await run('officer', 'raid', 'prep', { raid: 'bwl', muster: 'https://muster.fayelore.com/e/abcd2345' });
+  r = await run('officer', 'raid', null, { raid: 'bwl', muster: 'https://muster.fayelore.com/e/abcd2345' });
   assert.ok(!r.ephemeral, 'raid prep is posted for everyone');
   assert.match(r.text, /^\*\*Blackwing Lair prep\*\* · 14 signed up on “Thursday BWL”/, 'the headcount comes from muster');
   assert.match(r.text, /- \*\*Flask of the Titans\*\* × 2 · Ysolde can make it\n {2}Takes [^\n]*Gromsblood/, 'one in ten, rounded up, with who and what it takes');
@@ -577,11 +581,11 @@ try {
   assert.ok(!b.updated, 'pressing it posts a new request');
   assert.match(b.text, /looking for 2 × \[\*\*Flask of the Titans\*\*\][^\n]*: “for the raid”/);
   assert.match(b.buttons[0], /^req:\d+:claim$/);
-  r = await run('officer', 'raid', 'prep', { raid: 'mc', raiders: 25 });
+  r = await run('officer', 'raid', null, { raid: 'mc', raiders: 25 });
   assert.match(r.text, /^\*\*Molten Core prep\*\* · 25 raiders/);
-  r = await run('officer', 'raid', 'prep', { raid: 'mc', muster: 'not a link' });
+  r = await run('officer', 'raid', null, { raid: 'mc', muster: 'not a link' });
   assert.match(r.text, /doesn’t look like a muster link/);
-  r = await run('officer', 'raid', 'prep', { raid: 'mc', muster: 'https://muster.fayelore.com/e/zzzz9999' });
+  r = await run('officer', 'raid', null, { raid: 'mc', muster: 'https://muster.fayelore.com/e/zzzz9999' });
   assert.match(r.text, /muster doesn’t have that poll/);
   assert.deepEqual(r.data.allowed_mentions.users, [], 'nobody pings themselves');
 

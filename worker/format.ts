@@ -40,7 +40,11 @@ export function whoCanText(r: Recipe, result: WhoCan): string {
     lines.push(...result.crafters.slice(0, 15).map((c) => crafterLine(c, r)));
     if (result.crafters.length > 15) lines.push(`…and ${result.crafters.length - 15} more.`);
   } else {
-    lines.push(r.learned === 'trainer' ? `Nobody here has ${professionName(r.prof)} ${r.skill} logged yet.` : 'Nobody’s logged this one yet.');
+    lines.push(
+      r.learned === 'trainer'
+        ? `Nobody here has ${professionName(r.prof)} ${r.skill} logged yet.`
+        : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
+    );
   }
   if (result.couldLearn.length) {
     const names = result.couldLearn.slice(0, 10).map((c) => `${c.name} (${c.skills[r.prof]})`).join(', ');
@@ -66,7 +70,7 @@ export function craftersText(prof: ProfessionId, roster: Roster): string {
 
 export function mineText(characters: Character[]): string {
   if (!characters.length) {
-    return 'Nothing logged yet. Start with `/prof set character:<name> profession:<…> skill:<1–300>`.';
+    return 'Nothing logged yet. Start with `/prof set profession:<…> skill:<1–300> character:<name>`, or see `/help`.';
   }
   return characters
     .map((c) => {
@@ -96,7 +100,7 @@ const HELP: Record<HelpTopic, string[]> = {
     '- `/recipe edit`: a private link to a checklist of every recipe the character could have, good for two hours.',
     '- `/recipe remove`: take a logged recipe off.',
     '- `/mine`: what you’ve logged. `/level`: what still gives skill-ups, starting with things guildies have asked for.',
-    'Leave `character:` out and anvil uses the one you last changed. Only you, or an officer, can change your characters. If they go a month without an update, anvil messages you once to check; `/mine reminders:False` stops that.',
+    'Leave `character:` out and anvil uses the one you last changed. Only you, or an officer, can change your characters. If they go a month without an update, anvil messages you to check, once a month; `/mine reminders:False` stops that.',
   ],
   asking: [
     '**Finding a crafter**',
@@ -107,13 +111,13 @@ const HELP: Record<HelpTopic, string[]> = {
   ],
   raids: [
     '**Raids and cooldowns**',
-    '- `/raid prep`: what a raid needs from the crafters (resistance potions, flasks, healing and mana) for its headcount. Paste the muster poll’s link to count who’s coming. Each item has a button to ask for it.',
+    '- `/raid`: what a raid needs from the crafters (resistance potions, flasks, healing and mana) for its headcount. Paste the muster poll’s link to count who’s coming. Each item has a button to ask for it.',
     '- `/cooldown used`: after a Mooncloth, a transmute or the Salt Shaker; anvil messages you when it’s ready. `/cooldown list`: everyone’s, and when they’re ready.',
   ],
   officers: [
     '**For officers** (needs Manage Server)',
     '- `/board`: a message in this channel that anvil keeps up to date, with every profession’s crafters, open requests, bounties and cooldowns. Run it in another channel to move it; `/board stop:True` takes it down.',
-    '- `/bounty add`, `/bounty remove`: put a recipe nobody has on the board; anvil calls out whoever logs it.',
+    '- `/bounty add`, `/bounty remove`: put a recipe nobody has on the board, and anvil calls out whoever logs it there.',
     '- `/page title:`: name the guild page.',
     '- Officers can change anyone’s characters, to tidy up after someone leaves.',
   ],
@@ -151,7 +155,11 @@ export function wantText(
   } else if (result.crafters.length) {
     lines.push('Only your own characters can make it.');
   } else {
-    lines.push(r.learned === 'trainer' ? `Nobody here has ${professionName(r.prof)} ${r.skill} logged yet.` : 'Nobody’s logged this one yet.');
+    lines.push(
+      r.learned === 'trainer'
+        ? `Nobody here has ${professionName(r.prof)} ${r.skill} logged yet.`
+        : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
+    );
     if (result.couldLearn.length) {
       lines.push(`Has the skill to learn it, if the recipe turns up: ${result.couldLearn.map((c) => c.name).join(', ')}.`);
     }

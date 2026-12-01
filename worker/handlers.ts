@@ -151,7 +151,7 @@ export async function command(env: Env, i: Interaction, origin: string) {
     if (sub === 'remove') return reply(await g.removeBounty(actor, r.id));
   }
 
-  if (name === 'raid' && sub === 'prep') {
+  if (name === 'raid') {
     const raid = raidByKey(String(get(options, 'raid') ?? ''));
     if (!raid) return message('Pick a raid from the list.');
     const link = get(options, 'muster');
@@ -204,7 +204,7 @@ export async function command(env: Env, i: Interaction, origin: string) {
   }
 
   const named = get(options, 'character') ?? (sub === 'forget' ? undefined : await g.lastUsed(actor.id));
-  if (named === undefined) return message('Which character? Add `character:` with its name once, and I’ll remember it after that.');
+  if (named === undefined) return message('Which character? Add `character:` with its name this once (like `character:Thalia`), and I’ll use it after that.');
   const character = checkCharacterName(named);
   if (!character.ok) return message(character.error);
 
@@ -238,6 +238,10 @@ export async function command(env: Env, i: Interaction, origin: string) {
   if (name === 'recipe' && sub === 'add' && get(options, 'recipe') === undefined) {
     const c = (await g.roster()).characters.find((x) => nameKey(x.name) === nameKey(character.value));
     if (!c) return message(`Log ${character.value}’s professions first with /prof set.`);
+    // Checked again when the list comes back; this just saves pasting one that would be turned away.
+    if (c.owner !== actor.id && !actor.manager) {
+      return message(`${c.name} belongs to ${c.ownerName}. Only they, or someone with Manage Server, can change it.`);
+    }
     return modal(`bulk:${c.name}`, `Recipes for ${c.name}`, 'One recipe per line', 'Mooncloth\nPattern: Runecloth Bag\nFlask of the Titans');
   }
 
