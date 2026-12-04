@@ -8,8 +8,10 @@ no addon to install and nothing to export from the game:
 
 - **`/prof set`**: a character's profession and skill. Every recipe a trainer teaches up to that skill counts
   on its own, so for most recipes that's all there is to log.
-- **`/recipe add`**: the recipes a skill doesn't cover, like drops, vendor patterns, quest rewards and
-  campsite recipes. Autocomplete only offers ones the character has the skill for and still needs to log.
+- **`/recipe add`**: the recipes a skill doesn't cover, like drops, vendor patterns, quest rewards,
+  campsite recipes, and a specialty's recipes (Helm of Fire for Elemental Leatherworking, the Gnomish and
+  Goblin Engineering devices), which only that specialty's trainers teach. Autocomplete only offers ones
+  the character has the skill for and still needs to log.
 - **For a lot at once**: `/recipe add` with the recipe left out opens a box to paste a list into, one recipe
   per line ("Pattern:" and the like are fine); `/recipe edit` sends a private link, good for two hours, to a
   checklist of every recipe the character could have.

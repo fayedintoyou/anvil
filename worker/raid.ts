@@ -50,7 +50,7 @@ export function raidPrep(raid: Raid, characters: Character[], heads: number, fro
     const takes = reagentText(r, Math.ceil(quantity / makesCount(r)));
     const who = crafters.length
       ? `${[...new Set(crafters.map((c) => c.name))].slice(0, 4).join(', ')} can make it`
-      : `**nobody can make it yet** (${professionName(r.prof)} ${r.skill}, ${r.learned === 'trainer' ? 'trainer' : 'needs the recipe'})`;
+      : `**nobody can make it yet** (${professionName(r.prof)} ${r.skill}, ${r.learned === 'trainer' ? 'trainer' : r.learned === 'specialty' ? `${r.spec} trainer` : 'needs the recipe'})`;
     lines.push(`- **${r.name}** × ${quantity} · ${who}${takes ? `\n  Takes ${takes}` : ''}`);
     if (crafters.length && asks.length < 5) {
       asks.push({ id: `prep:${r.id}:${quantity}`, label: `Ask for ${quantity} × ${r.name}`.slice(0, 80), style: 'secondary' });

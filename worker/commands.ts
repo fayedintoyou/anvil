@@ -93,7 +93,7 @@ export const COMMANDS = [
   },
   {
     name: 'recipe',
-    description: 'Recipes a trainer doesn’t teach: drops, vendor patterns, reputation, campsites',
+    description: 'Recipes a skill doesn’t cover: drops, vendor patterns, reputation, campsites, specialties',
     options: [
       {
         name: 'add',

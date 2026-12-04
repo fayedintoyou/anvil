@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Character, Recipe } from '../core/types';
 import { PROFESSIONS } from '../core/types';
-import { RECIPES, isNotable, recipeLabel, searchRecipes } from '../core/recipes';
+import { RECIPES, howLearned, isNotable, recipeLabel, searchRecipes } from '../core/recipes';
 import { isEssential } from '../core/essentials';
 import { Wordmark } from './App';
 
@@ -16,6 +16,7 @@ interface View {
 
 const LEARNED: Record<Recipe['learned'], string> = {
   trainer: 'trainer',
+  specialty: 'specialty trainer',
   drop: 'drop',
   vendor: 'vendor',
   quest: 'quest',
@@ -196,7 +197,7 @@ function Ticks({ list, ticked, onToggle }: { list: Recipe[]; ticked: Set<number>
             <input type="checkbox" checked={ticked.has(r.id)} onChange={() => onToggle(r.id)} data-recipe={r.id} />
             <span>{recipeLabel(r)}</span>
             <span className="meta">
-              {r.skill} · {LEARNED[r.learned]}
+              {r.skill} · {howLearned(r, LEARNED)}
             </span>
           </label>
         </li>

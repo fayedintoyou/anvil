@@ -209,6 +209,7 @@ const MOONCLOTH = '18560'; // tailoring 230, vendor
 const MOONCLOTH_ROBE = '22902'; // tailoring 275, vendor
 const SILK_BOLT = '3839'; // tailoring 100, trainer
 const FIELD_GUIDE = '1262985'; // skinning 140, campsite: a blueprint, so it's logged rather than counted
+const HELM_OF_FIRE = '10632'; // leatherworking 250, taught only by Elemental Leatherworking's trainers
 
 const errors = [];
 const watch = (page, who) => {
@@ -299,6 +300,21 @@ try {
   r = await run('faye', 'whocan', null, { recipe: FIELD_GUIDE });
   assert.match(r.text, /Nobody’s logged this one yet\. Officers can put a `\/bounty add` on it\./);
   assert.match(r.text, /learn it if the recipe turns up: Brakka \(140\)/);
+  // A specialty's recipes: a trainer teaches Helm of Fire, but only to Elemental leatherworkers, and the
+  // skill doesn't say which specialty someone took, so it's logged rather than counted.
+  await run('faye', 'prof', 'set', { character: 'Ember', profession: 'leatherworking', skill: 260 });
+  r = await run('faye', 'whocan', null, { recipe: HELM_OF_FIRE });
+  assert.match(r.text, / · Leatherworking 250 · Elemental trainer\n/, 'says which specialty it needs');
+  assert.match(r.text, /Nobody’s logged this one yet/, '260 leatherworking alone doesn’t count it');
+  assert.match(r.text, /Has the skill, if their specialty is Elemental: Ember \(260\)/);
+  const helm = await suggest('faye', 'recipe', 'add', { character: 'Ember', recipe: 'helm of fire' }, 'recipe');
+  assert.equal(helm[0]?.name, 'Helm of Fire · Leatherworking 250', 'offered to log, not as counted from the skill');
+  r = await run('faye', 'recipe', 'add', { character: 'Ember', recipe: HELM_OF_FIRE });
+  assert.match(r.text, /Logged Helm of Fire for Ember/);
+  r = await run('faye', 'whocan', null, { recipe: HELM_OF_FIRE });
+  assert.match(r.text, /\*\*Ember\*\* \(<@100000000000000001>\) · logged/, 'once logged, they can make it');
+  await run('faye', 'prof', 'forget', { character: 'Ember' });
+
   r = await run('faye', 'whocan', null, { recipe: 'mooncloth' });
   assert.ok(r.text.startsWith('[**Mooncloth**](<https://www.wowhead.com/forever/spell=18560>)'), 'a typed name still finds the recipe, linked to Wowhead without a preview');
   assert.match(r.text, /\nTakes: 2 Felcloth\n/, 'and says what it takes');

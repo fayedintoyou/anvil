@@ -24,8 +24,9 @@ export const MAX_SKILL = 300;
 export const MAX_PRIMARY = 2;
 
 /** How a recipe is learned. Only `trainer` recipes are assumed known from a skill level; everything
- *  else someone has to log. */
-export type Learned = 'trainer' | 'drop' | 'vendor' | 'quest' | 'reputation' | 'campsite' | 'other';
+ *  else someone has to log. `specialty` is taught by a specialty's trainer (Helm of Fire, Elemental
+ *  Leatherworking's), and only to characters who took that specialty, which anvil doesn't record. */
+export type Learned = 'trainer' | 'specialty' | 'drop' | 'vendor' | 'quest' | 'reputation' | 'campsite' | 'other';
 
 export interface Recipe {
   /** The crafting spell's id, stable across patches. Stored in logged recipes: don't renumber. */
@@ -35,6 +36,8 @@ export interface Recipe {
   /** The skill needed to learn it. */
   skill: number;
   learned: Learned;
+  /** The specialty it needs (Elemental, Gnomish, Armorsmith…), if any. */
+  spec?: string;
   /** What it makes, when that differs from the recipe's own name. */
   makes?: string;
 }

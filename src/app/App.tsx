@@ -46,7 +46,7 @@ function Home() {
         </li>
         <li>
           <code>/recipe add</code> the ones a skill doesn’t cover: drops, vendor patterns, quest rewards, campsite
-          recipes.
+          recipes, and a specialty’s recipes (Elemental Leatherworking, Gnomish Engineering…).
         </li>
         <li>
           <code>/whocan</code> anything. <code>/page</code> links the guild’s page, with every crafter and the recipes

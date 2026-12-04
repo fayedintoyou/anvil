@@ -7,8 +7,11 @@
   `scripts/recipes.mjs` producing spell ids. Profession ids (`firstaid`, …) are stored too.
 - `src/core/recipes.json` is generated: change `scripts/recipes.mjs` and run `npm run recipes`, never edit
   it by hand. Moving the pinned commits there is how the list gets updated for a new game patch.
-- Only `trainer` recipes are assumed known from a skill level. When unsure how a recipe is learned, leave
-  it not `trainer`: then it must be logged, which is better than claiming someone can make it.
+- Only `trainer` recipes are assumed known from a skill level. A specialty's recipes (Elemental
+  Leatherworking, Gnomish Engineering…) are `specialty` even when a trainer teaches them, since anvil
+  doesn't know who took which; `SPECIALTY_TRAINERS` in `scripts/sources.mjs` names those trainers. When
+  unsure how a recipe is learned, leave it not `trainer`: then it must be logged, which is better than
+  claiming someone can make it.
 - The Worker's rules are the real ones: Discord's options are suggestions, so everything is checked again
   in `worker/handlers.ts` and `worker/guild-object.ts`. In the Durable Object, keep each change's reads and
   writes free of any `await` between them, so two people at once can't lose a change.

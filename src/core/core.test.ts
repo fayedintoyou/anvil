@@ -25,6 +25,14 @@ describe('recipe list', () => {
     expect(RECIPES.filter((r) => r.learned === 'campsite').length).toBeGreaterThanOrEqual(20);
   });
 
+  it('keeps a specialty’s trainer recipes from counting for everyone', () => {
+    // Helm of Fire's trainers teach it only to Elemental leatherworkers (scripts/sources.mjs).
+    expect(RECIPES.find((r) => r.name === 'Helm of Fire')).toMatchObject({ learned: 'specialty', spec: 'Elemental' });
+    expect(RECIPES.find((r) => r.name === 'Gnomish Death Ray')).toMatchObject({ learned: 'specialty', spec: 'Gnomish' });
+    expect(RECIPES.find((r) => r.name === 'Lionheart Helm')).toMatchObject({ learned: 'drop', spec: 'Armorsmith' });
+    expect(RECIPES.find((r) => r.name === 'Thick Armor Kit')?.spec).toBeUndefined();
+  });
+
   it('takes the real skill where the source has a placeholder 1', () => {
     // Recipe Registry gives these thresholds of 1/260/290/320 and 1/280/282/285 (see scripts/recipes.mjs).
     expect(RECIPES.find((r) => r.name === 'Runecloth Bandage')?.skill).toBe(260);

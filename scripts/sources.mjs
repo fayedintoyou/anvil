@@ -26,6 +26,23 @@ export const LEARNED = {
   trainer: 'trainer', drop: 'drop', worldDrop: 'drop', container: 'drop', vendor: 'vendor',
   quest: 'quest', blueprint: 'campsite', worldEvent: 'other',
 };
+// The specialties a profession can take (a character takes at most one), by the spell LibProfessionDB's
+// `requiredSpec` names. A specialty's recipes can only be learned and made by someone who took it.
+export const SPECIALTIES = {
+  9787: 'Weaponsmith', 9788: 'Armorsmith', 17039: 'Swordsmith', 17040: 'Hammersmith', 17041: 'Axesmith',
+  20219: 'Gnomish', 20222: 'Goblin',
+  10656: 'Dragonscale', 10658: 'Elemental', 10660: 'Tribal',
+};
+// The trainers who teach only a specialty's recipes, as Recipe Registry's `sourcePlaces` names them.
+// LibProfessionDB has no `requiredSpec` on the recipes these trainers teach (Helm of Fire, the Gnomish and
+// Goblin devices), so a trainer recipe that only they teach is that specialty's.
+export const SPECIALTY_TRAINERS = {
+  'Brumn Winterhoof': 'Elemental', 'Sarah Tanner': 'Elemental',
+  'Caryssia Moonhunter': 'Tribal', "Se'Jib": 'Tribal',
+  'Peter Galen': 'Dragonscale', 'Thorkaf Dragoneye': 'Dragonscale',
+  'Oglethorpe Obnoticus': 'Gnomish', 'Tinkmaster Overspark': 'Gnomish', 'Jhordy Lapforge': 'Gnomish',
+  'Nixx Sprocketspring': 'Goblin', 'Vazario Linkgrease': 'Goblin', 'Zap Farflinger': 'Goblin',
+};
 
 export async function fetchText({ repo, commit }, path) {
   const url = `https://raw.githubusercontent.com/${repo}/${commit}/${path}`;

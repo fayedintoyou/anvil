@@ -1,7 +1,7 @@
 import { PROFESSIONS, type Character, type ProfessionId, type Recipe, type Roster } from '../src/core/types';
 import { professionName } from '../src/core/professions';
 import type { WhoCan } from '../src/core/whocan';
-import { recipe as recipeById, wowheadUrl } from '../src/core/recipes';
+import { couldLearnLead, howLearned, recipe as recipeById, wowheadUrl } from '../src/core/recipes';
 import { isStale } from '../src/core/stale';
 import { colourAt, makesCount, reagentText } from '../src/core/crafting';
 import { RECIPES } from '../src/core/recipes';
@@ -13,6 +13,7 @@ import { HELP_TOPICS, type HelpTopic } from './commands';
 
 const LEARNED_TEXT: Record<Recipe['learned'], string> = {
   trainer: 'trainer',
+  specialty: 'specialty trainer',
   drop: 'drop',
   vendor: 'vendor',
   quest: 'quest',
@@ -32,7 +33,7 @@ function crafterLine(c: Character, r: Recipe): string {
 }
 
 export function whoCanText(r: Recipe, result: WhoCan): string {
-  const head = `${recipeLink(r)} · ${professionName(r.prof)} ${r.skill} · ${LEARNED_TEXT[r.learned]}`;
+  const head = `${recipeLink(r)} · ${professionName(r.prof)} ${r.skill} · ${howLearned(r, LEARNED_TEXT)}`;
   const lines = [head];
   const takes = reagentText(r);
   if (takes) lines.push(`Takes: ${takes}`);
@@ -48,7 +49,7 @@ export function whoCanText(r: Recipe, result: WhoCan): string {
   }
   if (result.couldLearn.length) {
     const names = result.couldLearn.slice(0, 10).map((c) => `${c.name} (${c.skills[r.prof]})`).join(', ');
-    lines.push(`Has the skill to learn it if the recipe turns up: ${names}.`);
+    lines.push(`${couldLearnLead(r)}: ${names}.`);
   }
   return lines.join('\n');
 }
@@ -89,7 +90,7 @@ const HELP: Record<HelpTopic, string[]> = {
     'anvil keeps track of who in the guild can craft what, so anyone can ask for something and reach the people who can make it. It all happens here in Discord, with nothing to install.',
     '',
     '**1. Log your professions.** `/prof set` with the profession, your skill and your character’s name. Every recipe a trainer teaches up to that skill counts on its own. Name the character once; after that anvil uses the one you last changed.',
-    '**2. Add what a trainer doesn’t teach.** Drops, vendor patterns, reputation and campsite recipes: `/recipe add`. Leave the recipe out to paste a whole list, or use `/recipe edit` for a checklist on the web.',
+    '**2. Add what your skill doesn’t cover.** Drops, vendor patterns, reputation and campsite recipes, and your specialty’s recipes (Elemental Leatherworking, Gnomish Engineering…): `/recipe add`. Leave the recipe out to paste a whole list, or use `/recipe edit` for a checklist on the web.',
     '**3. Ask for things.** `/whocan` shows who can make something. `/want` asks for it and pings them; they press a button to take it on, and you’re pinged when it’s done.',
   ],
   logging: [
@@ -161,7 +162,7 @@ export function wantText(
         : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
     );
     if (result.couldLearn.length) {
-      lines.push(`Has the skill to learn it, if the recipe turns up: ${result.couldLearn.map((c) => c.name).join(', ')}.`);
+      lines.push(`${couldLearnLead(r)}: ${result.couldLearn.map((c) => c.name).join(', ')}.`);
     }
   }
   return { text: lines.join('\n'), mention: owners };
