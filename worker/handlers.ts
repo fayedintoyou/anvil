@@ -82,7 +82,10 @@ export async function autocomplete(env: Env, i: Interaction) {
   }
 
   if (focused.name === 'recipe') {
-    const toChoice = (r: Recipe) => ({ name: `${recipeLabel(r)} · ${professionName(r.prof)} ${r.skill}`, value: String(r.id) });
+    const toChoice = (r: Recipe) => ({
+      name: `${recipeLabel(r)} · ${professionName(r.prof)} ${r.skill}${r.spec ? ` · ${r.spec}` : ''}`,
+      value: String(r.id),
+    });
     if (i.data?.name === 'whocan' || i.data?.name === 'want' || i.data?.name === 'bounty') {
       // A pasted Wowhead or game link: offer the recipe it points at.
       const linked = recipeFromLink(typed);

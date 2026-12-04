@@ -43,11 +43,14 @@ export const SPECIALTY_TRAINERS = {
   'Ironus Coldsteel': 'Weaponsmith', 'Borgosh Corebender': 'Weaponsmith', 'Kelgruk Bloodaxe': 'Weaponsmith',
   'Borgus Steelhand': 'Weaponsmith', 'Kradu Grimblade': 'Weaponsmith', 'Imindril Spearsong': 'Weaponsmith',
   'Brumn Winterhoof': 'Elemental', 'Sarah Tanner': 'Elemental', 'Manfred Staller': 'Elemental',
-  'Caryssia Moonhunter': 'Tribal', "Se'Jib": 'Tribal',
-  'Peter Galen': 'Dragonscale', 'Thorkaf Dragoneye': 'Dragonscale',
+  'Caryssia Moonhunter': 'Tribal', "Se'Jib": 'Tribal', 'Namha Moonwater': 'Tribal',
+  'Peter Galen': 'Dragonscale', 'Thorkaf Dragoneye': 'Dragonscale', 'Andellion': 'Dragonscale',
   'Oglethorpe Obnoticus': 'Gnomish', 'Tinkmaster Overspark': 'Gnomish', 'Jhordy Lapforge': 'Gnomish',
   'Nixx Sprocketspring': 'Goblin', 'Vazario Linkgrease': 'Goblin', 'Zap Farflinger': 'Goblin',
 };
+
+// Trainers LibProfessionDB's SourceNames.lua has no name for.
+export const UNNAMED_TRAINERS = { 7871: "Se'Jib" };
 
 export async function fetchText({ repo, commit }, path) {
   const url = `https://raw.githubusercontent.com/${repo}/${commit}/${path}`;

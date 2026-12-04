@@ -228,7 +228,7 @@ try {
   let r = await run('faye', 'prof', 'set', { character: 'thalia', profession: 'tailoring', skill: 250 });
   assert.match(r.text, /Thalia: Tailoring 250/, 'names are capitalised as in the game');
   assert.ok(r.ephemeral, 'changes are answered privately');
-  assert.match(r.text, /counts already\. Log drops and vendor patterns with `\/recipe add`; `\/help` explains the rest\.$/, 'a new character’s first reply says what comes next');
+  assert.match(r.text, /counts already\. Log drops, vendor patterns and your specialty’s recipes with `\/recipe add`; `\/help` explains the rest\.$/, 'a new character’s first reply says what comes next');
   r = await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'alchemy', skill: 300 });
   assert.equal(r.text, 'Thalia: Alchemy 300.', 'after that, just the change');
   r = await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'mining', skill: 10 });
@@ -308,7 +308,7 @@ try {
   assert.match(r.text, /Nobody’s logged this one yet\. Elemental leatherworking trainers teach it to those who took that specialty\./, '260 leatherworking alone doesn’t count it');
   assert.match(r.text, /Has the skill, if their specialty is Elemental: Ember \(260\)/);
   const helm = await suggest('faye', 'recipe', 'add', { character: 'Ember', recipe: 'helm of fire' }, 'recipe');
-  assert.equal(helm[0]?.name, 'Helm of Fire · Leatherworking 250', 'offered to log, not as counted from the skill');
+  assert.equal(helm[0]?.name, 'Helm of Fire · Leatherworking 250 · Elemental', 'offered to log, not as counted from the skill');
   r = await run('faye', 'recipe', 'add', { character: 'Ember', recipe: HELM_OF_FIRE });
   assert.match(r.text, /Logged Helm of Fire for Ember/);
   r = await run('faye', 'whocan', null, { recipe: HELM_OF_FIRE });

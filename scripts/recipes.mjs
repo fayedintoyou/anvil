@@ -10,7 +10,7 @@
 
 import { writeFileSync } from 'node:fs';
 
-import { LEARNED, NAMES, PROFESSIONS, SPECIALTIES, SPECIALTY_TRAINERS, fetchText, loadRegistry, tableAfter } from './sources.mjs';
+import { LEARNED, NAMES, PROFESSIONS, SPECIALTIES, SPECIALTY_TRAINERS, UNNAMED_TRAINERS, fetchText, loadRegistry, tableAfter } from './sources.mjs';
 
 // Forever recipes LibProfessionDB has no English name for yet. Each is in Recipe Registry, not removed,
 // and its teaching item is in Wowhead's WoW Forever database with the same skill (scripts/audit.mjs).
@@ -61,7 +61,7 @@ for (const [file, prof] of Object.entries(PROFESSIONS)) {
 }
 const npcNames = tableAfter(await fetchText(NAMES, `${NAMES.dir}/_core/SourceNames.lua`), 'lib:LoadSourceNames(');
 const libSources = tableAfter(await fetchText(NAMES, `${NAMES.dir}/_core/Sources.lua`), 'lib:LoadSources(');
-const libTrainers = (id) => (libSources[id]?.t ?? []).map((npc) => npcNames[npc] ?? `npc ${npc}`);
+const libTrainers = (id) => (libSources[id]?.t ?? []).map((npc) => npcNames[npc] ?? UNNAMED_TRAINERS[npc] ?? `npc ${npc}`);
 const automatic = new Set(
   Object.entries(tableAfter(await fetchText(NAMES, `${NAMES.dir}/_core/AcquireMethods.lua`), 'lib:LoadAcquireMethods('))
     .filter(([, method]) => method === 1)
@@ -106,8 +106,9 @@ for (const [key, r] of Object.entries(registry)) {
   const taught = automatic.has(id) || firstCampItem(source, r) ? 'trainer' : source;
   // A specialty's recipe: LibProfessionDB's requiredSpec, or a trainer recipe only specialty trainers teach,
   // in either addon's list. The skill can't imply one (nobody records which specialty a character took), so
-  // it's logged. Recipe Registry often names no trainers, so a trainer recipe that any specialty trainer
-  // teaches in LibProfessionDB's list, and isn't caught here, stops the build for a look.
+  // it's logged. Recipe Registry often names no trainers, so a trainer recipe that a known specialty trainer
+  // teaches in LibProfessionDB's list (cut at 12 names), and isn't caught here, stops the build for a look.
+  // That can't catch everything: src/core/core.test.ts pins the full list, so a rebuild that changes it is seen.
   const trainers = taught === 'trainer' ? libTrainers(id) : [];
   const spec =
     requiredSpec.get(id) ??
