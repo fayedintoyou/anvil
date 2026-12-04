@@ -44,7 +44,9 @@ export function whoCanText(r: Recipe, result: WhoCan): string {
     lines.push(
       r.learned === 'trainer'
         ? `Nobody here has ${professionName(r.prof)} ${r.skill} logged yet.`
-        : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
+        : r.learned === 'specialty'
+          ? `Nobody’s logged this one yet. ${r.spec} ${professionName(r.prof).toLowerCase()} trainers teach it to those who took that specialty.`
+          : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
     );
   }
   if (result.couldLearn.length) {
@@ -159,7 +161,9 @@ export function wantText(
     lines.push(
       r.learned === 'trainer'
         ? `Nobody here has ${professionName(r.prof)} ${r.skill} logged yet.`
-        : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
+        : r.learned === 'specialty'
+          ? `Nobody’s logged this one yet. ${r.spec} ${professionName(r.prof).toLowerCase()} trainers teach it to those who took that specialty.`
+          : 'Nobody’s logged this one yet. Officers can put a `/bounty add` on it.',
     );
     if (result.couldLearn.length) {
       lines.push(`${couldLearnLead(r)}: ${result.couldLearn.map((c) => c.name).join(', ')}.`);

@@ -25,13 +25,20 @@ const MAX_SKILL = 300;
 // Alchemy one.
 const firstCampItem = (learned, r) => learned === 'campsite' && !r.recipeItemId;
 
-/** The specialty whose trainers alone teach a recipe, if they do. A recipe taught by specialty and
- *  ordinary trainers alike would be a surprise worth a look, so it stops the build. */
-function trainerSpecialty(name, id, places = []) {
-  const specs = new Set(places.map((p) => SPECIALTY_TRAINERS[p.name]));
+/** The specialty whose trainers alone teach a recipe, if they do. Recipe Registry's trainers are Forever's,
+ *  so one listing specialty and ordinary trainers alike would be a surprise worth a look: it stops the build. */
+function trainerSpecialty(name, id, trainers) {
+  const specs = new Set(trainers.map((t) => SPECIALTY_TRAINERS[t]));
   if (!specs.size || (specs.size === 1 && specs.has(undefined))) return undefined;
-  if (specs.size > 1) throw new Error(`${name} (${id}): taught by ${places.map((p) => p.name).join(', ')}`);
+  if (specs.size > 1) throw new Error(`${name} (${id}): taught by ${trainers.join(', ')}`);
   return [...specs][0];
+}
+
+/** The same from LibProfessionDB's trainer lists, which come from later expansions' data, where ordinary
+ *  trainers teach the Gnomish and Goblin devices too: there, every trainer listed must be a specialty's. */
+function libTrainerSpecialty(trainers) {
+  const specs = new Set(trainers.map((t) => SPECIALTY_TRAINERS[t]));
+  return specs.size === 1 && !specs.has(undefined) ? [...specs][0] : undefined;
 }
 
 const registry = await loadRegistry();
@@ -52,6 +59,9 @@ for (const [file, prof] of Object.entries(PROFESSIONS)) {
     requiredSpec.set(Number(id), spec);
   }
 }
+const npcNames = tableAfter(await fetchText(NAMES, `${NAMES.dir}/_core/SourceNames.lua`), 'lib:LoadSourceNames(');
+const libSources = tableAfter(await fetchText(NAMES, `${NAMES.dir}/_core/Sources.lua`), 'lib:LoadSources(');
+const libTrainers = (id) => (libSources[id]?.t ?? []).map((npc) => npcNames[npc] ?? `npc ${npc}`);
 const automatic = new Set(
   Object.entries(tableAfter(await fetchText(NAMES, `${NAMES.dir}/_core/AcquireMethods.lua`), 'lib:LoadAcquireMethods('))
     .filter(([, method]) => method === 1)
@@ -94,9 +104,19 @@ for (const [key, r] of Object.entries(registry)) {
   // teaches is a trainer's; one an item teaches is unknown, so it must be logged like any other.
   const source = LEARNED[r.sourceKind] ?? (r.sourceKind ? 'other' : r.recipeItemId ? 'other' : 'trainer');
   const taught = automatic.has(id) || firstCampItem(source, r) ? 'trainer' : source;
-  // A specialty's recipe: LibProfessionDB's requiredSpec, or a trainer recipe only specialty trainers teach.
-  // The skill can't imply one (nobody records which specialty a character took), so it's logged.
-  const spec = requiredSpec.get(id) ?? (taught === 'trainer' ? trainerSpecialty(name, id, r.sourcePlaces) : undefined);
+  // A specialty's recipe: LibProfessionDB's requiredSpec, or a trainer recipe only specialty trainers teach,
+  // in either addon's list. The skill can't imply one (nobody records which specialty a character took), so
+  // it's logged. Recipe Registry often names no trainers, so a trainer recipe that any specialty trainer
+  // teaches in LibProfessionDB's list, and isn't caught here, stops the build for a look.
+  const trainers = taught === 'trainer' ? libTrainers(id) : [];
+  const spec =
+    requiredSpec.get(id) ??
+    (taught === 'trainer'
+      ? trainerSpecialty(name, id, (r.sourcePlaces ?? []).map((p) => p.name)) ?? libTrainerSpecialty(trainers)
+      : undefined);
+  if (taught === 'trainer' && !spec && trainers.some((t) => SPECIALTY_TRAINERS[t])) {
+    throw new Error(`${name} (${id}): a trainer recipe that specialty trainers teach: ${trainers.join(', ')}`);
+  }
   const learned = spec && taught === 'trainer' ? 'specialty' : taught;
   // When unsure, a recipe is logged: a camp item no item teaches, anywhere but the first tier, needs a look.
   if (firstCampItem(source, r) && skill > 20) throw new Error(`${name} (${id}): a camp item at ${skill} with no teaching item`);

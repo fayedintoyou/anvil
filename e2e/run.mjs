@@ -305,7 +305,7 @@ try {
   await run('faye', 'prof', 'set', { character: 'Ember', profession: 'leatherworking', skill: 260 });
   r = await run('faye', 'whocan', null, { recipe: HELM_OF_FIRE });
   assert.match(r.text, / · Leatherworking 250 · Elemental trainer\n/, 'says which specialty it needs');
-  assert.match(r.text, /Nobody’s logged this one yet/, '260 leatherworking alone doesn’t count it');
+  assert.match(r.text, /Nobody’s logged this one yet\. Elemental leatherworking trainers teach it to those who took that specialty\./, '260 leatherworking alone doesn’t count it');
   assert.match(r.text, /Has the skill, if their specialty is Elemental: Ember \(260\)/);
   const helm = await suggest('faye', 'recipe', 'add', { character: 'Ember', recipe: 'helm of fire' }, 'recipe');
   assert.equal(helm[0]?.name, 'Helm of Fire · Leatherworking 250', 'offered to log, not as counted from the skill');

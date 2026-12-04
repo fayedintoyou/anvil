@@ -33,11 +33,16 @@ export const SPECIALTIES = {
   20219: 'Gnomish', 20222: 'Goblin',
   10656: 'Dragonscale', 10658: 'Elemental', 10660: 'Tribal',
 };
-// The trainers who teach only a specialty's recipes, as Recipe Registry's `sourcePlaces` names them.
-// LibProfessionDB has no `requiredSpec` on the recipes these trainers teach (Helm of Fire, the Gnomish and
+// The trainers who teach only a specialty's recipes, as Recipe Registry's `sourcePlaces` and LibProfessionDB's
+// trainer lists name them (the later names are from the TBC data LibProfessionDB draws on). LibProfessionDB has
+// no `requiredSpec` on the recipes these trainers teach (Helm of Fire, Truesilver Champion, the Gnomish and
 // Goblin devices), so a trainer recipe that only they teach is that specialty's.
 export const SPECIALTY_TRAINERS = {
-  'Brumn Winterhoof': 'Elemental', 'Sarah Tanner': 'Elemental',
+  'Grumnus Steelshaper': 'Armorsmith', 'Okothos Ironrager': 'Armorsmith', 'Shayis Steelfury': 'Armorsmith',
+  'Zula Slagfury': 'Armorsmith', 'Orland Schaeffer': 'Armorsmith',
+  'Ironus Coldsteel': 'Weaponsmith', 'Borgosh Corebender': 'Weaponsmith', 'Kelgruk Bloodaxe': 'Weaponsmith',
+  'Borgus Steelhand': 'Weaponsmith', 'Kradu Grimblade': 'Weaponsmith', 'Imindril Spearsong': 'Weaponsmith',
+  'Brumn Winterhoof': 'Elemental', 'Sarah Tanner': 'Elemental', 'Manfred Staller': 'Elemental',
   'Caryssia Moonhunter': 'Tribal', "Se'Jib": 'Tribal',
   'Peter Galen': 'Dragonscale', 'Thorkaf Dragoneye': 'Dragonscale',
   'Oglethorpe Obnoticus': 'Gnomish', 'Tinkmaster Overspark': 'Gnomish', 'Jhordy Lapforge': 'Gnomish',

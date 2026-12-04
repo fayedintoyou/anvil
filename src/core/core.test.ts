@@ -29,6 +29,8 @@ describe('recipe list', () => {
     // Helm of Fire's trainers teach it only to Elemental leatherworkers (scripts/sources.mjs).
     expect(RECIPES.find((r) => r.name === 'Helm of Fire')).toMatchObject({ learned: 'specialty', spec: 'Elemental' });
     expect(RECIPES.find((r) => r.name === 'Gnomish Death Ray')).toMatchObject({ learned: 'specialty', spec: 'Gnomish' });
+    // Recipe Registry names no trainers for this one; LibProfessionDB's list has only Weaponsmith trainers.
+    expect(RECIPES.find((r) => r.name === 'Truesilver Champion')).toMatchObject({ learned: 'specialty', spec: 'Weaponsmith' });
     expect(RECIPES.find((r) => r.name === 'Lionheart Helm')).toMatchObject({ learned: 'drop', spec: 'Armorsmith' });
     expect(RECIPES.find((r) => r.name === 'Thick Armor Kit')?.spec).toBeUndefined();
   });
