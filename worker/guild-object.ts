@@ -277,7 +277,7 @@ export class GuildObject extends DurableObject<Env> {
     await this.changed();
     // A new character's first reply says what comes next.
     const next = isNew
-      ? ' Everything a trainer teaches up to that skill counts already. Log drops and vendor patterns with `/recipe add`; `/help` explains the rest.'
+      ? ' Everything a trainer teaches up to that skill counts already. Log drops, vendor patterns and your specialty’s recipes with `/recipe add`; `/help` explains the rest.'
       : '';
     return { ok: true, message: `${row.name}: ${professionName(prof)} ${skill}.${next}` };
   }

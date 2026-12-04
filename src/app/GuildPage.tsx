@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Character, ProfessionId, Recipe, Roster } from '../core/types';
 import { MAX_SKILL, PROFESSIONS } from '../core/types';
-import { RECIPES, isNotable, recipe, recipeLabel, searchRecipes, wowheadUrl } from '../core/recipes';
+import { RECIPES, couldLearnLead, howLearned, isNotable, recipe, recipeLabel, searchRecipes, wowheadUrl } from '../core/recipes';
 import { STALE_DAYS, isStale } from '../core/stale';
 import { reagentText } from '../core/crafting';
 import { coverage } from '../core/coverage';
@@ -11,6 +11,7 @@ import { Wordmark } from './App';
 
 const LEARNED: Record<Recipe['learned'], string> = {
   trainer: 'trainer',
+  specialty: 'specialty trainer',
   drop: 'drop',
   vendor: 'vendor',
   quest: 'quest',
@@ -133,7 +134,7 @@ function Search({ characters }: { characters: Character[] }) {
               <button type="button" onClick={() => setPicked(r)}>
                 <span>{recipeLabel(r)}</span>
                 <span className="meta">
-                  {professionName(r.prof)} {r.skill} · {LEARNED[r.learned]}
+                  {professionName(r.prof)} {r.skill} · {howLearned(r, LEARNED)}
                 </span>
               </button>
             </li>
@@ -148,7 +149,7 @@ function Search({ characters }: { characters: Character[] }) {
               <strong>{picked.name}</strong>
             </a>{' '}
             <span className="meta">
-              {professionName(picked.prof)} {picked.skill} · {LEARNED[picked.learned]}
+              {professionName(picked.prof)} {picked.skill} · {howLearned(picked, LEARNED)}
             </span>
           </p>
           {reagentText(picked) && <p className="hint takes">Takes {reagentText(picked)}</p>}
@@ -168,7 +169,7 @@ function Search({ characters }: { characters: Character[] }) {
           )}
           {result.couldLearn.length > 0 && (
             <p className="hint">
-              Has the skill to learn it if the recipe turns up:{' '}
+              {couldLearnLead(picked)}:{' '}
               {result.couldLearn.map((c) => `${c.name} (${c.skills[picked.prof]})`).join(', ')}
             </p>
           )}
@@ -266,7 +267,7 @@ function Missing({ characters }: { characters: Character[] }) {
                       {recipeLabel(r)}
                     </a>
                     <span className="meta">
-                      {r.skill} · {LEARNED[r.learned]}
+                      {r.skill} · {howLearned(r, LEARNED)}
                     </span>
                   </li>
                 ))}
