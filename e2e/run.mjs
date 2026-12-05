@@ -171,6 +171,21 @@ async function run(who, name, sub, values = {}, { channel } = {}) {
   return { text: body.data.content, ephemeral: body.data.flags === 64, data: body.data };
 }
 
+/** /prof give: Discord sends the picked person's id, with their account and server membership under
+ *  `resolved` (no membership when they aren't in the server). */
+async function give(who, character, to, { member = true, bot = false } = {}) {
+  const p = people[to] ?? { id: '100000000000000099', name: 'Stranger' };
+  const options = [{ name: 'give', type: 1, options: [...opts({ character }), { name: 'to', type: 6, value: p.id }] }];
+  const i = interaction(who, 2, 'prof', options);
+  i.data.resolved = {
+    users: { [p.id]: { id: p.id, username: p.name.toLowerCase(), ...(bot ? { bot: true } : {}) } },
+    ...(member ? { members: { [p.id]: { nick: p.name } } } : {}),
+  };
+  const body = await (await post(i)).json();
+  assert.equal(body.type, 4);
+  return { text: body.data.content, data: body.data };
+}
+
 /** Pressing a button on a message: the answer either rewrites that message (7) or is a private reply. */
 async function press(who, customId) {
   const i = interaction(who, 3);
@@ -619,6 +634,29 @@ try {
   r = await run('faye', 'mine');
   assert.ok(r.text.length <= 2000 && r.text.endsWith('\n…'), `long replies are cut (${r.text.length})`);
 
+  // Handing a character over: only its owner or an officer can, and everything logged goes with it.
+  r = await give('faye', 'Brakka', 'faye');
+  assert.match(r.text, /belongs to Brakka’s player/, 'nobody takes someone else’s character');
+  r = await give('brakka', 'Brakka', 'brakka');
+  assert.match(r.text, /already yours/);
+  r = await give('brakka', 'Brakka', 'stranger', { member: false });
+  assert.match(r.text, /Pick someone in this server/);
+  r = await give('brakka', 'Brakka', 'faye', { bot: true });
+  assert.match(r.text, /not bots/);
+  const before = (await run('brakka', 'mine')).text;
+  r = await give('brakka', 'Brakka', 'faye');
+  assert.equal(r.text, `Brakka now belongs to <@${people.faye.id}>, with everything logged for them.`);
+  assert.deepEqual(r.data.allowed_mentions.users, [], 'handing over doesn’t ping');
+  assert.doesNotMatch((await run('brakka', 'mine')).text, /\*\*Brakka\*\*/, 'it leaves the old owner’s list');
+  assert.ok((await run('faye', 'mine')).text.includes(before.match(/\*\*Brakka\*\*[^\n]*(\n  Logged[^\n]*)?/)[0]), 'it arrives with its skills and recipes');
+  r = await run('brakka', 'prof', 'set', { character: 'Brakka', profession: 'skinning', skill: 150 });
+  assert.match(r.text, /belongs to Faye/, 'the old owner can’t change it any more');
+  r = await run('brakka', 'prof', 'drop', { profession: 'skinning' });
+  assert.match(r.text, /^Morwen /, 'nor is it their default character: their other one is');
+  assert.ok((await suggest('faye', 'prof', 'drop', { character: 'Bra' }, 'character')).some((c) => c.value === 'Brakka' && c.name === 'Brakka'));
+  r = await give('officer', 'Brakka', 'brakka');
+  assert.match(r.text, /Brakka now belongs to <@100000000000000002>/, 'an officer can hand it back');
+
   // Tidying up: dropping a profession takes its logged recipes; forgetting takes the character.
   r = await run('faye', 'prof', 'drop', { character: 'Thalia', profession: 'tailoring' });
   assert.match(r.text, /Dropped Tailoring and 1 logged recipe from Thalia/);
@@ -667,6 +705,8 @@ try {
     assert.match(digest.body.content, /🏆 Crafter of the week: \*\*Faye\*\*, with 1 filled/);
     r = await run('brakka', 'cooldown', 'used', { cooldown: 'salt-shaker' });
     assert.match(r.text, /Brakka’s Salt Shaker is ready again/, 'any leatherworker at 250 can have the Salt Shaker');
+    // Handed over while the cooldown runs: the message goes to whoever owns Brakka when it comes ready.
+    await give('brakka', 'Brakka', 'faye');
     r = await run('faye', 'cooldown', 'used', { cooldown: 'recipe-18560' });
     assert.match(r.text, /Mooncloth is ready again/, 'the cooldown is started for the character Faye last used');
     await run('brakka', 'want', null, { recipe: MOONCLOTH });
@@ -680,6 +720,11 @@ try {
       (c) => discord.calls.indexOf(c) >= from && c.path === `/channels/dm-${people.faye.id}/messages` && /haven’t changed/.test(c.body.content),
       'a reminder about a month-old entry',
     );
+    await discord.waitFor(
+      (c) => discord.calls.indexOf(c) >= from && c.path === `/channels/dm-${people.faye.id}/messages` && /Brakka’s Salt Shaker is ready again/.test(c.body.content),
+      'the Salt Shaker message, to Brakka’s new owner',
+    );
+    assert.equal(since((c) => c.path === `/channels/dm-${people.brakka.id}/messages` && /Salt Shaker/.test(c.body.content)).length, 0, 'not to the old owner');
     assert.match(nudge.body.content, /- \*\*Thalia\*\*: Tailoring 250/);
     assert.match(nudge.body.content, /`\/mine reminders:False` stops these/);
     await new Promise((resolve) => setTimeout(resolve, 1500));

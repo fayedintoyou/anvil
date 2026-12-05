@@ -3,7 +3,7 @@
 
 export const InteractionType = { Ping: 1, Command: 2, Component: 3, Autocomplete: 4, ModalSubmit: 5 } as const;
 export const ResponseType = { Pong: 1, Message: 4, UpdateMessage: 7, Choices: 8, Modal: 9 } as const;
-export const OptionType = { Subcommand: 1, String: 3, Integer: 4, Boolean: 5 } as const;
+export const OptionType = { Subcommand: 1, String: 3, Integer: 4, Boolean: 5, User: 6 } as const;
 const EPHEMERAL = 1 << 6;
 const MANAGE_GUILD = 1n << 5n;
 
@@ -23,13 +23,21 @@ export interface Interaction {
   channel_id?: string;
   member?: { nick?: string | null; permissions?: string; user: DiscordUser };
   user?: DiscordUser;
-  data?: { name: string; options?: Option[]; custom_id?: string; components?: { components: { custom_id: string; value: string }[] }[] };
+  data?: {
+    name: string;
+    options?: Option[];
+    custom_id?: string;
+    components?: { components: { custom_id: string; value: string }[] }[];
+    /** The people a user option names: their account, and their membership here if they're in the server. */
+    resolved?: { users?: Record<string, DiscordUser>; members?: Record<string, { nick?: string | null }> };
+  };
 }
 
 interface DiscordUser {
   id: string;
   username: string;
   global_name?: string | null;
+  bot?: boolean;
 }
 
 export interface Actor {
@@ -49,6 +57,15 @@ export function actorOf(i: Interaction): Actor | undefined {
     manager = false;
   }
   return { id: m.user.id, name: m.nick || m.user.global_name || m.user.username, manager };
+}
+
+/** The person a user option names, as this server shows them; undefined if they aren't in it. */
+export function memberOf(i: Interaction, id: unknown): { id: string; name: string; bot: boolean } | undefined {
+  if (typeof id !== 'string') return undefined;
+  const user = i.data?.resolved?.users?.[id];
+  const member = i.data?.resolved?.members?.[id];
+  if (!user || !member) return undefined;
+  return { id, name: member.nick || user.global_name || user.username, bot: Boolean(user.bot) };
 }
 
 /** The command's own options, under its subcommand if it has one. */

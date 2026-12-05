@@ -314,6 +314,21 @@ export class GuildObject extends DurableObject<Env> {
     return { ok: true, message: `Forgot ${shown} and everything logged for them.` };
   }
 
+  /** Hands a character to someone else, keeping everything logged for it. Its cooldown and stale-entry
+   *  messages go to the new owner from then on, since those look the owner up when they're sent. */
+  async give(actor: Actor, name: string, to: { id: string; name: string }): Promise<Outcome> {
+    const found = this.editable(actor, name);
+    if (!found.ok) return found;
+    const { row } = found;
+    if (row.owner === to.id) return { ok: false, error: `${row.name} is already ${to.id === actor.id ? 'yours' : `${to.name}’s`}.` };
+    this.sql.exec('UPDATE characters SET owner = ?, owner_name = ?, updated = ? WHERE key = ?', to.id, to.name, Date.now(), row.key);
+    // The old owner's default character and checklist links shouldn't point at someone else's character.
+    this.sql.exec('DELETE FROM last_used WHERE character = ?', row.key);
+    this.sql.exec('DELETE FROM edit_links WHERE character = ?', row.key);
+    await this.changed();
+    return { ok: true, message: `${row.name} now belongs to <@${to.id}>, with everything logged for them.` };
+  }
+
   async addRecipe(actor: Actor, name: string, recipeId: number): Promise<Outcome> {
     const r = recipeById(recipeId);
     if (!r) return { ok: false, error: 'Pick a recipe from the list as you type.' };
