@@ -8,6 +8,7 @@ const STRING = 3;
 const INTEGER = 4;
 const SUBCOMMAND = 1;
 const BOOLEAN = 5;
+const USER = 6;
 /** Manage Server: commands with this are hidden from everyone else (the Worker checks again). */
 const MANAGE_GUILD = String(1 << 5);
 
@@ -88,6 +89,12 @@ export const COMMANDS = [
         description: 'Remove a character and everything logged for it',
         type: SUBCOMMAND,
         options: [character(true)],
+      },
+      {
+        name: 'give',
+        description: 'Hand a character, with everything logged for it, to someone else',
+        type: SUBCOMMAND,
+        options: [character(true), { name: 'to', description: 'Who it belongs to now', type: USER, required: true }],
       },
     ],
   },

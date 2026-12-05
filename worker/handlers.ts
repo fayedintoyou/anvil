@@ -8,6 +8,7 @@ import {
   choices,
   commandOptions,
   followUp,
+  memberOf,
   message,
   modal,
   modalText,
@@ -224,7 +225,7 @@ export async function command(env: Env, i: Interaction, origin: string) {
     return message(helpText(topic, page), { ephemeral: get(options, 'share') !== true });
   }
 
-  const named = get(options, 'character') ?? (sub === 'forget' ? undefined : await g.lastUsed(actor.id));
+  const named = get(options, 'character') ?? (sub === 'forget' || sub === 'give' ? undefined : await g.lastUsed(actor.id));
   if (named === undefined) return message('Which character? Add `character:` with its name this once (like `character:Thalia`), and I’ll use it after that.');
   const character = checkCharacterName(named);
   if (!character.ok) return message(character.error);
@@ -245,6 +246,12 @@ export async function command(env: Env, i: Interaction, origin: string) {
 
   if (name === 'prof') {
     if (sub === 'forget') return reply(await g.forget(actor, character.value));
+    if (sub === 'give') {
+      const to = memberOf(i, get(options, 'to'));
+      if (!to) return message('Pick someone in this server for `to:`.');
+      if (to.bot) return message('Characters belong to people, not bots.');
+      return reply(await g.give(actor, character.value, to));
+    }
     const prof = get(options, 'profession');
     if (!isProfessionId(prof)) return message('Pick a profession from the list.');
     if (sub === 'drop') return reply(await g.dropProfession(actor, character.value, prof as ProfessionId));

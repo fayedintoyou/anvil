@@ -98,7 +98,7 @@ const HELP: Record<HelpTopic, string[]> = {
   logging: [
     '**Logging your characters**',
     '- `/prof set`: a profession and skill level. Adds the character if it’s new; run it again when you skill up.',
-    '- `/prof drop`: take a profession off. `/prof forget`: remove a character and everything logged for it.',
+    '- `/prof drop`: take a profession off. `/prof forget`: remove a character and everything logged for it. `/prof give`: hand a character, with everything logged, to someone else.',
     '- `/recipe add`: a recipe your skill doesn’t cover. Autocomplete offers the ones you have the skill for and haven’t logged first; ones your skill is short for come last, saying what they need, so `/prof set` first if you’ve skilled up. Leave the recipe out to paste a list, one per line.',
     '- `/recipe edit`: a private link to a checklist of every recipe the character could have, good for two hours.',
     '- `/recipe remove`: take a logged recipe off.',
@@ -122,7 +122,7 @@ const HELP: Record<HelpTopic, string[]> = {
     '- `/board`: a message in this channel that anvil keeps up to date, with every profession’s crafters, open requests, bounties and cooldowns. Run it in another channel to move it; `/board stop:True` takes it down.',
     '- `/bounty add`, `/bounty remove`: put a recipe nobody has on the board, and anvil calls out whoever logs it there.',
     '- `/page title:`: name the guild page.',
-    '- Officers can change anyone’s characters, to tidy up after someone leaves.',
+    '- Officers can change anyone’s characters, to tidy up after someone leaves, and `/prof give` them to someone else.',
   ],
 };
 
