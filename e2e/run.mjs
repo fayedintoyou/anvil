@@ -446,8 +446,10 @@ try {
   const overflow = await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `nothing runs off a phone's screen (${overflow}px)`);
   await shot(p2, '03-guild-phone');
-  await p2.goto(`${BASE}/`);
-  await shot(p2, '04-home-phone');
+  // anvil is retired: its front page sends people on to muster. Not followed, so the run never loads the live site.
+  const home = await fetch(`${BASE}/`, { redirect: 'manual' });
+  assert.equal(home.status, 302);
+  assert.equal(home.headers.get('location'), 'https://muster.fayelore.com/');
 
   // The board: one message in a channel, edited as things change. Only with this run's own wrangler dev,
   // whose Discord API is the stand-in above.

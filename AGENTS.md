@@ -17,8 +17,8 @@
   writes free of any `await` between them, so two people at once can't lose a change.
 - Every request to `/interactions` must pass the Ed25519 signature check before anything else; Discord
   tests this when the endpoint is saved and disables endpoints that don't refuse bad signatures.
-- Changing `worker/commands.ts` needs nothing more: each deploy of `main` registers the commands with
-  Discord (docs/discord.md).
+- anvil is retired (README). Nothing registers its commands: the deploy no longer runs `npm run register`, and
+  running it by hand would bring them back in every server.
 - Calls to Discord as the bot (`discordApi`, with `DISCORD_BOT_TOKEN`) all happen in the Durable Object's
   alarm: board edits (a burst of changes is one edit), cooldown messages, posts, and the daily stale
   check. Requests bring the alarm earlier with `wake()`; each run then sets its own next run outright from

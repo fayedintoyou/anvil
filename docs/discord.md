@@ -1,5 +1,8 @@
 # The Discord application
 
+> anvil is retired and its commands are cleared once this is deployed (docs/moving-to-muster.md). The deploy no longer registers
+> them; the steps below are how it was set up.
+
 anvil is a Discord application that receives slash commands over HTTPS at
 `https://anvil.fayelore.com/interactions`. It doesn't hold a gateway connection or run all the time, so it
 needs no bot token at runtime: only the application's public key, to check that each request came from
@@ -60,7 +63,7 @@ asker in the channel through the interaction itself, which needs no permissions.
 
 ## Commands
 
-The list lives in `worker/commands.ts`. Each deploy of `main` registers it, globally: changes reach every
+The list lives in `worker/commands.ts`. Until anvil was retired, each deploy of `main` registered it, globally: changes reach every
 server within about an hour. A server-only registration (`npm run register -- <server>`) shows at once,
 but then appears twice next to the global one, so remove it once you're done testing (register an empty
 list: edit the script, or use the developer portal).
