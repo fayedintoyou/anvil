@@ -73,19 +73,14 @@ jobs:
         run: |
           for i in 1 2 3 4 5 6; do
             code=$(curl -s -o /dev/null -w '%{http_code}' https://anvil.fayelore.com/)
-            [ "$code" = 200 ] && exit 0
+            # The front page sends people on to muster now.
+            [ "$code" = 302 ] && exit 0
             sleep 10
           done
           echo "::error::https://anvil.fayelore.com/ answered $code"; exit 1
-      # The board posts and edits a message as the bot, so the Worker holds the token too. Put from here, so
-      # the token only ever lives in the repository secret.
+      # The Worker holds the bot's token (docs/moving-to-muster.md: taking the old board down, clearing the
+      # commands). Put from here, so the token only ever lives in the repository secret. Nothing registers
+      # commands any more: anvil is retired, and a deploy that registered them would bring them back.
       - name: Give the Worker the bot token
         if: steps.secrets.outputs.ready == 'true' && env.DISCORD_BOT_TOKEN != ''
         run: printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN
-      # Registering is idempotent (a PUT of the whole list), so every deploy keeps Discord's commands in
-      # step with worker/commands.ts. Skipped until the DISCORD_BOT_TOKEN repository secret is set.
-      - name: Register slash commands
-        if: steps.secrets.outputs.ready == 'true' && env.DISCORD_BOT_TOKEN != ''
-        env:
-          DISCORD_APP_ID: '1575223128731418746'
-        run: npm run register

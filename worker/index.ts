@@ -186,6 +186,10 @@ export default {
       if (url.pathname.startsWith('/g/') && (request.method === 'GET' || request.method === 'HEAD')) {
         return await guildPage(request, env, url);
       }
+      // anvil is retired: its front page sends people on to muster, where crafting lives now (`/craft`).
+      if (url.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
+        return new Response(null, { status: 302, headers: { location: 'https://muster.fayelore.com/', 'cache-control': 'no-store' } });
+      }
       return env.ASSETS.fetch(request);
     } catch (e) {
       console.error(e);

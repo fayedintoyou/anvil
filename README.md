@@ -1,5 +1,10 @@
 # anvil
 
+**Retired on 2026-12-16.** Crafting moved into [muster](https://github.com/fayedintoyou/muster) as its `/craft`
+command, with the guild's data ([docs/moving-to-muster.md](docs/moving-to-muster.md)). This Worker stays deployed
+only so old guild page links redirect; its commands are no longer registered. What follows describes anvil as it
+was.
+
 Who in the guild can craft what. A Discord bot and a page for WoW Forever guilds, at
 https://anvil.fayelore.com. A sister to [muster](https://github.com/fayedintoyou/muster).
 

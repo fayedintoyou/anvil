@@ -1,5 +1,8 @@
 # The Discord application
 
+> anvil is retired and its commands are cleared (docs/moving-to-muster.md). The deploy no longer registers
+> them; the steps below are how it was set up.
+
 anvil is a Discord application that receives slash commands over HTTPS at
 `https://anvil.fayelore.com/interactions`. It doesn't hold a gateway connection or run all the time, so it
 needs no bot token at runtime: only the application's public key, to check that each request came from
