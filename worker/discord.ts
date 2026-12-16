@@ -5,6 +5,9 @@ export const InteractionType = { Ping: 1, Command: 2, Component: 3, Autocomplete
 export const ResponseType = { Pong: 1, Message: 4, UpdateMessage: 7, Choices: 8, Modal: 9 } as const;
 export const OptionType = { Subcommand: 1, String: 3, Integer: 4, Boolean: 5, User: 6 } as const;
 const EPHEMERAL = 1 << 6;
+
+/** What anyone gets from a server whose crafting has moved to muster (docs/moving-to-muster.md). */
+export const MOVING = 'Crafting is moving to muster. /craft will be here in a few minutes.';
 const MANAGE_GUILD = 1n << 5n;
 
 export interface Option {
@@ -115,7 +118,8 @@ export async function verify(request: Request, body: string, publicKey: string):
   return crypto.subtle.verify('Ed25519', key, hexBytes(signature), new TextEncoder().encode(timestamp + body));
 }
 
-/** A call to Discord's REST API as the bot, for the board: the one thing anvil does that isn't a reply.
+/** A call to Discord's REST API as the bot: the board, cooldown and reminder messages (all in the object's
+ *  alarm), and the two admin calls that list the bot's servers and clear its commands (worker/index.ts).
  *  DISCORD_API is only set by the end-to-end run, which plays Discord's API too. */
 export function discordApi(env: Env, method: string, path: string, body?: unknown): Promise<Response> {
   return fetch(`${env.DISCORD_API ?? 'https://discord.com/api/v10'}${path}`, {
