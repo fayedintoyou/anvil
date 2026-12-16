@@ -965,9 +965,11 @@ export class GuildObject extends DurableObject<Env> {
       const list = due.filter(
         (t) =>
           this.sql.exec(
-            'UPDATE cooldowns SET notified = 1 WHERE character = ? AND cooldown = ? AND notified = 0',
+            // `ends` too: a cooldown used again while an earlier owner's message was on its way is a new timer.
+            'UPDATE cooldowns SET notified = 1 WHERE character = ? AND cooldown = ? AND ends = ? AND notified = 0',
             t.key,
             t.cooldown,
+            t.ends,
           ).rowsWritten,
       );
       if (!list.length) continue;
@@ -1037,10 +1039,6 @@ export class GuildObject extends DurableObject<Env> {
     return { retired: this.retired, boardChannel: this.setting('boardChannel') ?? null, boardMessage: this.setting('boardMessage') ?? null };
   }
 
-  async moveStatus() {
-    return this.moveState();
-  }
-
   /** From now on nothing here writes and nothing is sent. Sets the flag and deletes the alarm, both before
    *  any wait, and does nothing else: the board is left as it is (board-down is the only thing that takes
    *  it down). A run already waiting on Discord sees the flag after its wait. Safe to repeat. */
@@ -1051,11 +1049,14 @@ export class GuildObject extends DurableObject<Env> {
     return this.moveState();
   }
 
-  /** Undoes a retire, and wakes the alarm the way a change does. Safe to repeat. */
+  /** Undoes a retire. The board is edited again and the alarm set from everything due, so a cooldown that
+   *  came ready meanwhile doesn't wait for the daily check. Safe to repeat. */
   async unretire() {
     if (this.retired) {
       this.sql.exec("DELETE FROM settings WHERE name = 'retired'");
-      await this.changed();
+      if (this.setting('boardMessage')) this.setSetting('boardDirty', '1');
+      const next = this.nextAlarm(Date.now());
+      if (next) await this.ctx.storage.setAlarm(next);
     }
     return this.moveState();
   }

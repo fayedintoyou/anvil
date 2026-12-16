@@ -26,7 +26,7 @@
   posts and takes down boards itself, and two admin routes (`guilds`, which asks Discord for
   `users/@me/guilds`, and `commands/clear`, which empties the app's global commands) call it from the Worker.
 - A server can be retired (docs/moving-to-muster.md): the `retired` setting, read from the object each time
-  and never cached. Every method of the object that writes starts with `if (this.retired) return MOVED`, and
+  and never cached. Every method of the object that writes refuses first when `this.retired` (most with `return MOVED`), and
   the alarm and `setBoard` look again after each wait on Discord, before the next write or send. A new method
   that writes needs the same line, and a new wait in the alarm needs the same look after it.
 - The `/api/admin/` routes (guilds, export, retire, board-down, commands/clear) exist only while the Worker
