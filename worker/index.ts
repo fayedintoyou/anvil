@@ -188,7 +188,7 @@ export default {
       }
       // anvil is retired: its front page sends people on to muster, where crafting lives now (`/craft`).
       if (url.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
-        return new Response(null, { status: 302, headers: { location: 'https://muster.fayelore.com/', 'cache-control': 'no-store' } });
+        return new Response(null, { status: 302, headers: { location: `${MUSTER}/`, 'cache-control': 'no-store' } });
       }
       return env.ASSETS.fetch(request);
     } catch (e) {

@@ -35,7 +35,7 @@ To deploy by hand from the Mac instead: `npm ci && npm run deploy`.
 
 ```sh
 gh run list -R fayedintoyou/anvil -w "test and deploy" -L 1
-curl -sI https://anvil.fayelore.com                                    # 200
+curl -sI https://anvil.fayelore.com                                    # 302, to muster
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://anvil.fayelore.com/interactions   # 401: unsigned
 npx wrangler tail anvil                                                # live logs
 ```
