@@ -31,11 +31,21 @@ const LOCKED = '700000000000000002'; // a channel anvil hasn't been let into
 /** Discord's REST API, as far as the board uses it: records each call, and answers as Discord would. */
 async function fakeDiscord() {
   const calls = [];
+  const holds = [];
   let posted = 0;
+  let deleteStatus = 204;
   const http = createServer(async (req, res) => {
     let text = '';
     for await (const chunk of req) text += chunk;
-    calls.push({ method: req.method, path: req.url, auth: req.headers.authorization, body: text ? JSON.parse(text) : undefined });
+    const call = { method: req.method, path: req.url, auth: req.headers.authorization, body: text ? JSON.parse(text) : undefined };
+    calls.push(call);
+    // A call someone asked to hold: it is on its way (recorded above) and gets no answer until released.
+    const held = holds.find((h) => !h.arrivedAlready && h.match(call));
+    if (held) {
+      held.arrivedAlready = true;
+      held.arrive();
+      await held.gate;
+    }
     const send = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(body === undefined ? undefined : JSON.stringify(body));
@@ -43,10 +53,11 @@ async function fakeDiscord() {
     // muster's API, for /raid: one poll with 14 people.
     const poll = /^\/api\/polls\/(\w+)$/.exec(req.url);
     if (poll) return poll[1] === 'abcd2345' ? send(200, { poll: { name: 'Thursday BWL' }, people: Array.from({ length: 14 }, (_, n) => ({ id: `p${n}` })) }) : send(404, { error: 'missing' });
+    if (req.url.startsWith('/users/@me/guilds')) return send(200, [{ id: GUILD, name: 'Hearthfire', owner: true, permissions: '0' }]);
     if (req.url.includes(`/channels/${LOCKED}/`)) return send(403, { code: 50013, message: 'Missing Permissions' });
     if (req.url === '/users/@me/channels') return send(200, { id: `dm-${JSON.parse(text).recipient_id}` });
     if (req.method === 'POST') return send(200, { id: `80000000000000000${++posted}` });
-    if (req.method === 'DELETE') return send(204);
+    if (req.method === 'DELETE') return send(deleteStatus);
     return send(200, {});
   });
   // Longer than any gap between calls: otherwise a connection the Worker reuses can be closed under it, and
@@ -57,6 +68,17 @@ async function fakeDiscord() {
     calls,
     url: `http://127.0.0.1:${http.address().port}`,
     close: () => http.close(),
+    /** What a DELETE answers from now on (204 as Discord does when it's gone). */
+    answerDeletesWith: (status) => (deleteStatus = status),
+    /** Holds the first call from now on that matches until `release()`. `arrived` settles when it is here. */
+    hold(match) {
+      let release;
+      let arrive;
+      const h = { match, arrivedAlready: false, gate: new Promise((r) => (release = r)), arrive: () => arrive() };
+      const arrived = new Promise((r) => (arrive = r));
+      holds.push(h);
+      return { arrived, release };
+    },
     /** The first call so far, or soon, that matches. */
     async waitFor(match, what, timeout = 20_000) {
       for (let waited = 0; waited < timeout; waited += 50) {
@@ -127,6 +149,7 @@ if (!BASE) {
 // ---------- Discord, played by this script ----------
 
 const GUILD = '900000000000000001';
+const MIGRATE_KEY = 'e2e-migrate-key-4c1d'; // the scaled server's, for /api/admin/
 const MANAGE_GUILD = String(1 << 5);
 const people = {
   faye: { id: '100000000000000001', name: 'Faye', permissions: '0' },
@@ -670,7 +693,7 @@ try {
   // Time passing, on a second wrangler dev where a day is 86 ms: a cooldown coming ready, a month-old
   // entry, and a board's requests and cooldowns.
   if (discord) {
-    servers.push(await startWrangler(['TIME_SCALE:0.000001']));
+    servers.push(await startWrangler(['TIME_SCALE:0.000001', `MIGRATE_KEY:${MIGRATE_KEY}`]));
     BASE = servers[1].base;
     const from = discord.calls.length;
     const since = (match) => discord.calls.slice(from).filter(match);
@@ -738,6 +761,184 @@ try {
     const fields = board.body.embeds[0].fields;
     assert.match(fields.find((f) => f.name.startsWith('Requests')).value, /Mooncloth for Brakka’s player \(<@100000000000000002>\) · open/);
     assert.match(fields.find((f) => f.name === 'Cooldowns').value, /Thalia · Mooncloth · \*\*ready\*\*/);
+
+    // ---------- Moving to muster: the admin routes, retiring a server, and what a retired one does ----------
+    // The retire lands where the plan says it can: while the alarm waits on Discord with the object open to
+    // other calls. The stand-in Discord holds that call, so it is not a matter of timing.
+    const MOVING = 'Crafting is moving to muster. /craft will be here in a few minutes.';
+    const admin = (path, { method = 'GET', key = MIGRATE_KEY, base = BASE } = {}) =>
+      fetch(`${base}/api/admin/${path}`, { method, headers: key ? { authorization: `Bearer ${key}` } : {} });
+    const exportOf = async () => {
+      const res = await admin(`export/${GUILD}`);
+      assert.equal(res.status, 200, 'the export answers');
+      return res.json();
+    };
+    const within = (promise, what, ms = 20_000) => {
+      let timer;
+      const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`never saw ${what}`)), ms)));
+      return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+    };
+    const roundTrip = (key) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ add: [key] }) });
+
+    // The gate: a plain 404 (not the app's page) with no secret set, no key, a wrong key, or a prefix of the
+    // right one, for every route; and for a route that doesn't exist even with the key.
+    for (const [base, key, why] of [
+      [servers[0].base, MIGRATE_KEY, 'no secret is set'],
+      [BASE, null, 'no key is sent'],
+      [BASE, 'not-the-key', 'the key is wrong'],
+      [BASE, MIGRATE_KEY.slice(0, -1), 'the key is a prefix of the real one'],
+    ]) {
+      for (const [method, path] of [['GET', 'guilds'], ['GET', `export/${GUILD}`], ['POST', `retire/${GUILD}`], ['POST', `unretire/${GUILD}`], ['POST', `board-down/${GUILD}`], ['POST', 'commands/clear']]) {
+        const res = await admin(path, { method, key, base });
+        assert.equal(res.status, 404, `${method} /api/admin/${path} answers 404 when ${why}`);
+        assert.deepEqual(await res.json(), { error: 'Not found.' }, `an explicit 404 when ${why}`);
+      }
+    }
+    for (const path of ['no-such-route', '', `export/${GUILD}/extra`]) assert.equal((await admin(path)).status, 404, `/api/admin/${path} isn't a route`);
+    assert.equal((await fetch(`${BASE}/api/admin`, { headers: { authorization: `Bearer ${MIGRATE_KEY}` } })).status, 404, '/api/admin itself too');
+    assert.equal((await exportOf()).retired, false, 'the refused calls retired nothing');
+    assert.equal((await admin(`board-down/${GUILD}`, { method: 'POST' })).status, 409, 'a board is only taken down for a retired server');
+
+    // With the key: the bot's servers, and the command list emptied, both as the bot.
+    assert.deepEqual(await (await admin('guilds')).json(), { guilds: [{ id: GUILD, name: 'Hearthfire' }] });
+    assert.equal(discord.calls.find((c) => c.path.startsWith('/users/@me/guilds')).auth, 'Bot test-token');
+    assert.deepEqual(await (await admin('commands/clear', { method: 'POST' })).json(), { ok: true });
+    const cleared = discord.calls.find((c) => c.method === 'PUT');
+    assert.equal(cleared.path, '/applications/1575223128731418746/commands');
+    assert.deepEqual(cleared.body, []);
+
+    // Two people with a cooldown each and a link to tick recipes, while the alarm is busy: it is held at a
+    // board edit, so both cooldowns are due when its next run starts, and a first for the guild waits in the outbox.
+    await run('brakka', 'prof', 'set', { character: 'Isolde', profession: 'leatherworking', skill: 250 });
+    await run('officer', 'prof', 'set', { character: 'Corvin', profession: 'leatherworking', skill: 250 });
+    const link = await run('faye', 'recipe', 'edit', { character: 'Thalia' });
+    const token = /\/e\/\d+\/([a-z0-9]{24})/.exec(link.text)[1];
+    assert.equal((await fetch(`${BASE}/api/e/${GUILD}/${token}`)).status, 200, 'the checklist opens');
+    const boardEdit = discord.hold((c) => c.method === 'PATCH' && c.path.startsWith(`/channels/${CHANNEL}/messages/`));
+    await run('officer', 'page', null, { title: 'Hearthfire' });
+    await within(boardEdit.arrived, 'the board edit');
+    await run('brakka', 'cooldown', 'used', { cooldown: 'salt-shaker', character: 'Isolde', hours_left: 1 });
+    await run('officer', 'cooldown', 'used', { cooldown: 'salt-shaker', character: 'Corvin', hours_left: 2 });
+    await run('brakka', 'recipe', 'add', { character: 'Isolde', recipe: HELM_OF_FIRE });
+    await new Promise((resolve) => setTimeout(resolve, 100)); // a cooldown here is 4 to 8 ms
+    const live = await exportOf();
+    assert.deepEqual(Object.keys(live), ['version', 'server', 'exportedAt', 'retired', 'tables', 'settings']);
+    assert.equal(live.version, 1);
+    assert.equal(live.server, GUILD);
+    assert.equal(live.retired, false);
+    assert.ok(Math.abs(live.exportedAt - Date.now()) < 60_000, 'exportedAt is in milliseconds');
+    assert.deepEqual(Object.keys(live.tables), ['characters', 'skills', 'recipes', 'last_used', 'requests', 'cooldowns', 'people', 'events', 'outbox', 'bounties'], 'edit_links is left out');
+    for (const [table, rows] of Object.entries(live.tables)) assert.ok(rows.length > 0, `a row of ${table} is exported`);
+    assert.deepEqual(Object.keys(live.tables.requests[0]).sort(), ['asker', 'asker_name', 'body', 'claimer', 'claimer_name', 'crafter_note', 'created', 'id', 'quantity', 'recipe', 'status', 'updated'], 'every column, even the late ones');
+    assert.equal(live.settings.pageKey.length, 12);
+    const pageKey = live.settings.pageKey;
+    assert.equal((await fetch(`${BASE}/api/g/${GUILD}/${pageKey}`)).status, 200, 'the page works before the move');
+
+    // The retire lands while the alarm waits on Isolde's message, with Corvin's due behind it.
+    const heldDm = discord.hold((c) => c.path === `/channels/dm-${people.brakka.id}/messages` && /ready again/.test(c.body?.content ?? ''));
+    boardEdit.release();
+    await within(heldDm.arrived, 'the first cooldown message');
+    const retired = await (await admin(`retire/${GUILD}`, { method: 'POST' })).json();
+    assert.equal(retired.retired, true);
+    assert.ok(retired.boardMessage, 'retiring leaves the board up');
+    assert.deepEqual(await (await admin(`retire/${GUILD}`, { method: 'POST' })).json(), retired, 'and is safe to repeat');
+    heldDm.release();
+    const deletesBefore = discord.calls.filter((c) => c.method === 'DELETE').length;
+    const sent = discord.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500)); // some seventeen alarm periods on this clock
+    assert.deepEqual(
+      discord.calls.slice(sent).map((c) => `${c.method} ${c.path}`),
+      [],
+      'a retired server sends nothing more, though a cooldown, a post and a board edit are due',
+    );
+    const isoldeDm = (c) => c.path === `/channels/dm-${people.brakka.id}/messages` && /Isolde’s Salt Shaker is ready again/.test(c.body?.content ?? '');
+    const corvinDm = (c) => c.path === `/channels/dm-${people.officer.id}/messages` && /Corvin’s Salt Shaker is ready again/.test(c.body?.content ?? '');
+    assert.equal(discord.calls.filter(isoldeDm).length, 1, 'the message already on its way is sent, once');
+    assert.equal(discord.calls.filter(corvinDm).length, 0, 'the next one is not');
+    const frozen = await exportOf();
+    assert.equal(frozen.retired, true);
+    const cooldownOf = (dump, character) => dump.tables.cooldowns.find((c) => c.character === nameKeyOf(character));
+    const nameKeyOf = (name) => name.toLowerCase();
+    assert.equal(cooldownOf(frozen, 'Isolde').notified, 1, 'the one sent is recorded');
+    assert.equal(cooldownOf(frozen, 'Corvin').notified, 0, 'the one not sent is still due');
+    assert.equal(frozen.tables.outbox.length, 1, 'and the post that was waiting still waits');
+    assert.equal(frozen.settings.boardMessage, live.settings.boardMessage, 'the board is as it was');
+    assert.equal(discord.calls.filter((c) => c.method === 'DELETE').length, deletesBefore, 'and nothing took it down');
+
+    // Everything answers with the one private line, and nothing is written.
+    for (const [who, name, sub, values] of [
+      ['faye', 'prof', 'set', { character: 'Thalia', profession: 'tailoring', skill: 260 }],
+      ['faye', 'prof', 'forget', { character: 'Thalia' }],
+      ['faye', 'recipe', 'edit', { character: 'Thalia' }],
+      ['brakka', 'want', null, { recipe: MOONCLOTH }],
+      ['officer', 'bounty', 'add', { recipe: '17635', reward: '10g' }],
+      ['officer', 'board', null, {}],
+      ['officer', 'page', null, { title: 'Moved' }],
+      ['faye', 'cooldown', 'used', { cooldown: 'recipe-18560', character: 'Thalia' }],
+      ['faye', 'mine', null, { reminders: false }],
+      ['faye', 'mine', null, {}],
+      ['faye', 'whocan', null, { recipe: MOONCLOTH }],
+      ['faye', 'help', null, {}],
+    ]) {
+      r = await run(who, name, sub, values);
+      assert.equal(r.text, MOVING, `/${name} ${sub ?? ''} answers that crafting has moved`);
+      assert.ok(r.ephemeral, 'privately');
+    }
+    const open = frozen.tables.requests.find((q) => q.status === 'open');
+    b = await press('faye', `req:${open.id}:claim`);
+    assert.deepEqual([b.updated, b.text, b.data.flags], [false, MOVING, 64], 'a button on an old message is answered privately and the message is left alone');
+    assert.deepEqual(await submitModal('faye', 'bulk:Thalia', 'Mooncloth'), { text: MOVING, ephemeral: true, updated: false }, 'so is a form');
+    assert.deepEqual(await suggest('faye', 'recipe', 'add', { character: 'Thalia', recipe: 'moon' }, 'recipe'), [], 'autocomplete offers nothing');
+    assert.equal((await fetch(`${BASE}/api/e/${GUILD}/${token}`)).status, 404, 'a checklist link has expired');
+    const save = await fetch(`${BASE}/api/e/${GUILD}/${token}`, roundTrip(Number(MOONCLOTH_ROBE)));
+    assert.deepEqual([save.status, await save.json()], [404, { error: 'expired' }], 'and its save is answered as an expired link is');
+    const redirected = await fetch(`${BASE}/g/${GUILD}/${pageKey}`, { redirect: 'manual' });
+    assert.equal(redirected.status, 302, 'the guild page moves');
+    assert.equal(redirected.headers.get('location'), `https://muster.fayelore.com/craft/${GUILD}/${pageKey}`);
+    assert.equal(redirected.headers.get('cache-control'), 'no-store');
+    assert.equal((await fetch(`${BASE}/g/${GUILD}/${'a'.repeat(12)}`, { redirect: 'manual' })).status, 404, 'a wrong key still isn’t found');
+    assert.equal((await fetch(`${BASE}/api/g/${GUILD}/${pageKey}`)).status, 404, 'the page’s data answers as for a wrong key');
+    const after = await exportOf();
+    assert.deepEqual({ tables: after.tables, settings: after.settings }, { tables: frozen.tables, settings: frozen.settings }, 'not one row or setting changed');
+
+    // The board comes down only when asked, only once Discord says it is gone, and its channel is kept.
+    discord.answerDeletesWith(500);
+    const refused = await admin(`board-down/${GUILD}`, { method: 'POST' });
+    assert.equal(refused.status, 502, 'a board Discord won’t delete is an error');
+    assert.equal((await exportOf()).settings.boardMessage, live.settings.boardMessage, 'and is remembered, so a repeat tries again');
+    discord.answerDeletesWith(404);
+    assert.deepEqual(await (await admin(`board-down/${GUILD}`, { method: 'POST' })).json(), { ok: true, deleted: true }, 'a board that is already gone counts as down');
+    const down = (await exportOf()).settings;
+    assert.equal(down.boardMessage, undefined);
+    assert.equal(down.boardChannel, CHANNEL, 'the channel is kept');
+    assert.deepEqual(await (await admin(`board-down/${GUILD}`, { method: 'POST' })).json(), { ok: true, deleted: false }, 'safe to repeat');
+    assert.equal(discord.calls.filter((c) => c.method === 'DELETE' && c.path === `/channels/${CHANNEL}/messages/${live.settings.boardMessage}`).length, 2, 'both tries went to Discord');
+    discord.answerDeletesWith(204);
+
+    // Un-retired, the server works again, and what was still due is sent, once.
+    assert.equal((await (await admin(`unretire/${GUILD}`, { method: 'POST' })).json()).retired, false);
+    assert.equal((await (await admin(`unretire/${GUILD}`, { method: 'POST' })).json()).retired, false, 'safe to repeat');
+    r = await run('faye', 'prof', 'set', { character: 'Thalia', profession: 'tailoring', skill: 260 });
+    assert.match(r.text, /Thalia: Tailoring 260/, 'a command works again');
+    assert.equal((await fetch(`${BASE}/api/g/${GUILD}/${pageKey}`)).status, 200, 'and so does the page');
+    await discord.waitFor(corvinDm, 'the cooldown message that was still due');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(discord.calls.filter(corvinDm).length, 1, 'once');
+    assert.equal(discord.calls.filter(isoldeDm).length, 1, 'and the first is not sent again');
+
+    // A /board still waiting for Discord's answer when the retire lands takes down what it posted.
+    const posting = discord.hold((c) => c.method === 'POST' && c.path === `/channels/${CHANNEL}/messages` && c.body?.embeds);
+    const boarding = run('officer', 'board');
+    await within(posting.arrived, 'the board being posted');
+    await admin(`retire/${GUILD}`, { method: 'POST' });
+    const atRetire = discord.calls.length;
+    posting.release();
+    r = await boarding;
+    assert.equal(r.text, MOVING, 'it answers that crafting has moved');
+    const takenDown = discord.calls.slice(atRetire).find((c) => c.method === 'DELETE');
+    assert.match(takenDown?.path ?? '', new RegExp(`^/channels/${CHANNEL}/messages/\\d+$`), 'and deletes what it just posted');
+    assert.equal((await exportOf()).settings.boardMessage, undefined, 'without keeping it');
+    await admin(`unretire/${GUILD}`, { method: 'POST' });
   }
 
   console.log(`ok: ${pageUrl}`);

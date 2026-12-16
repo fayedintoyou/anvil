@@ -1,5 +1,5 @@
 import { GuildObject } from './guild-object';
-import { InteractionType, ResponseType, verify, type Interaction } from './discord';
+import { discordApi, InteractionType, ResponseType, verify, type Interaction } from './discord';
 import { autocomplete, command, component, modalSubmit } from './handlers';
 
 export { GuildObject };
@@ -8,6 +8,9 @@ const MAX_BODY = 64 * 1024;
 const GUILD_ID = /^\d{5,25}$/;
 const PAGE_KEY = /^[a-z0-9]{12}$/;
 const EDIT_TOKEN = /^[a-z0-9]{24}$/;
+/** anvil's Discord application, whose global commands /api/admin/commands/clear empties. */
+const APP_ID = '1575223128731418746';
+const MUSTER = 'https://muster.fayelore.com';
 
 function json(body: unknown, status = 200, headers: HeadersInit = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -38,7 +41,8 @@ async function guildFor(env: Env, parts: string[]) {
   const [id, key] = parts;
   if (!GUILD_ID.test(id ?? '') || !PAGE_KEY.test(key ?? '')) return undefined;
   const g = env.GUILDS.getByName(id);
-  return (await g.checkPageKey(key)) ? g : undefined;
+  const access = await g.pageAccess(key);
+  return access === 'no' ? undefined : { g, id, key, moved: access === 'moved' };
 }
 
 /** /api/e/<server>/<token>: one character's recipes, read and saved through a private link from
@@ -70,9 +74,16 @@ async function guildPage(request: Request, env: Env, url: URL): Promise<Response
   const headers = new Headers(shell.headers);
   headers.set('cache-control', 'no-store');
   headers.set('x-robots-tag', 'noindex');
-  const g = await guildFor(env, url.pathname.split('/').slice(2));
-  if (!g) return new Response(shell.body, { status: 404, headers });
-  const roster = await g.roster();
+  const found = await guildFor(env, url.pathname.split('/').slice(2));
+  if (!found) return new Response(shell.body, { status: 404, headers });
+  if (found.moved) {
+    // A 302, not a 301, so that un-retiring isn't defeated by a cached redirect.
+    return new Response(null, {
+      status: 302,
+      headers: { location: `${MUSTER}/craft/${found.id}/${found.key}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' },
+    });
+  }
+  const roster = await found.g.roster();
   const title = roster.guildName || 'Guild crafters';
   const people = roster.characters.length;
   const description = `${people} character${people === 1 ? '' : 's'} logged. Who can craft what, and which recipes nobody has yet.`;
@@ -90,14 +101,77 @@ async function guildPage(request: Request, env: Env, url: URL): Promise<Response
     .transform(new Response(shell.body, { status: 200, headers }));
 }
 
+const sha256 = async (text: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+
+/** Whether the request carries `Authorization: Bearer <MIGRATE_KEY>`. Both sides are hashed, so the two are
+ *  the same length and the comparison takes the same time wherever they differ. Nothing here reads a body,
+ *  and the key goes nowhere but into the hash. */
+async function authorised(request: Request, env: Env): Promise<boolean> {
+  const stored = env.MIGRATE_KEY;
+  const presented = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (!stored || !presented) return false;
+  const [a, b] = await Promise.all([sha256(presented), sha256(stored)]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
+/** Everything under /api/admin/, for moving a server's crafting to muster (docs/moving-to-muster.md). Without
+ *  the secret MIGRATE_KEY set, with a wrong key, and for any route that isn't one of these, it's a plain 404,
+ *  the same as if the routes weren't there. */
+async function admin(request: Request, env: Env, url: URL): Promise<Response> {
+  const notFound = () => json({ error: 'Not found.' }, 404);
+  if (!(await authorised(request, env))) return notFound();
+  const parts = url.pathname.split('/').slice(3);
+  const [route, server] = parts;
+  const post = request.method === 'POST';
+  const read = request.method === 'GET';
+  const wrongMethod = () => json({ error: 'Method not allowed.' }, 405);
+  const guildStub = () => env.GUILDS.getByName(server);
+
+  if (route === 'guilds' && parts.length === 1) {
+    if (!read) return wrongMethod();
+    if (!env.DISCORD_BOT_TOKEN) return json({ error: 'The bot token isn’t set.' }, 503);
+    // Discord pages this at 200 a time; anvil's bot is in a handful of servers, so one page or two.
+    const guilds: { id: string; name: string }[] = [];
+    for (let page = 0; page < 10; page++) {
+      const after = guilds.length ? `&after=${guilds[guilds.length - 1].id}` : '';
+      const response = await discordApi(env, 'GET', `/users/@me/guilds?limit=200${after}`);
+      if (!response.ok) return json({ error: `Discord answered ${response.status}.` }, 502);
+      const batch = await response.json<{ id: string; name: string }[]>();
+      guilds.push(...batch.map((g) => ({ id: g.id, name: g.name })));
+      if (batch.length < 200) break;
+    }
+    return json({ guilds });
+  }
+
+  if (route === 'commands' && parts.length === 2 && server === 'clear') {
+    if (!post) return wrongMethod();
+    if (!env.DISCORD_BOT_TOKEN) return json({ error: 'The bot token isn’t set.' }, 503);
+    const response = await discordApi(env, 'PUT', `/applications/${APP_ID}/commands`, []);
+    return response.ok ? json({ ok: true }) : json({ error: `Discord answered ${response.status}.` }, 502);
+  }
+
+  if (parts.length === 2 && (route === 'export' || route === 'retire' || route === 'unretire' || route === 'board-down')) {
+    if (route === 'export' ? !read : !post) return wrongMethod();
+    if (!GUILD_ID.test(server ?? '')) return json({ error: 'That isn’t a server id.' }, 400);
+    if (route === 'export') return json(await guildStub().exportData(server));
+    if (route === 'retire') return json(await guildStub().retire());
+    if (route === 'unretire') return json(await guildStub().unretire());
+    const result = await guildStub().boardDown();
+    return json(result, result.ok ? 200 : 'retired' in result ? 409 : 502);
+  }
+
+  return notFound();
+}
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     try {
       if (url.pathname === '/interactions') return await interactions(request, env, url, ctx);
+      if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) return await admin(request, env, url);
       if (url.pathname.startsWith('/api/g/') && request.method === 'GET') {
-        const g = await guildFor(env, url.pathname.split('/').slice(3));
-        return g ? json(await g.roster()) : json({ error: 'This page doesn’t exist.' }, 404);
+        const found = await guildFor(env, url.pathname.split('/').slice(3));
+        return found && !found.moved ? json(await found.g.roster()) : json({ error: 'This page doesn’t exist.' }, 404);
       }
       if (url.pathname.startsWith('/api/e/')) return await editApi(request, env, url);
       if (url.pathname.startsWith('/e/')) {

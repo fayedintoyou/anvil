@@ -3,7 +3,7 @@ import type { Character, ProfessionId, Roster } from '../src/core/types';
 import { checkPrimaryLimit, nameKey } from '../src/core/validate';
 import { professionName } from '../src/core/professions';
 import { recipe as recipeById } from '../src/core/recipes';
-import { discordApi, type Actor } from './discord';
+import { discordApi, MOVING, type Actor } from './discord';
 import { boardMessage, type BoardExtras } from './board';
 import { COOLDOWNS, cooldown as cooldownByKey, hasCooldown } from '../src/core/crafting';
 import { STALE_DAYS } from '../src/core/stale';
@@ -14,6 +14,11 @@ import { coverage } from '../src/core/coverage';
 // profession skills, the recipes logged for them, and the page's settings. Each method's reads and writes
 // run with no await between them, so two people changing things at once can't lose either change. If the
 // guild has a board, a change sets an alarm, and the alarm edits the board: one edit for a burst of changes.
+//
+// A server whose crafting has moved to muster is retired (docs/moving-to-muster.md): the `retired` setting is
+// read from storage whenever it matters, never kept, and every method that writes refuses at its top. The
+// alarm and /board wait on Discord with the object open to other calls, so each checks again after each wait,
+// before its next write or send.
 
 export type Outcome = { ok: true; message: string } | { ok: false; error: string };
 
@@ -71,6 +76,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Open requests older than this drop off the board. */
 const REQUEST_DAYS = 14;
 const BOARD_SETTINGS = ['boardChannel', 'boardMessage'];
+/** What a method that would write answers while the server is retired. */
+const MOVED = { ok: false, error: MOVING } as const;
 const CANT_POST =
   'I can’t post here. In this channel’s settings → Permissions, give anvil View Channel, Send Messages and Embed Links, then try again.';
 
@@ -144,6 +151,11 @@ export class GuildObject extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO settings (name, value) VALUES (?, ?)', name, value);
   }
 
+  /** Crafting has moved to muster. Read from storage every time: a retire can land while a call waits. */
+  private get retired(): boolean {
+    return this.setting('retired') === '1';
+  }
+
   private row(name: string): CharacterRow | undefined {
     return this.sql.exec<CharacterRow>('SELECT * FROM characters WHERE key = ?', nameKey(name)).toArray()[0];
   }
@@ -213,14 +225,21 @@ export class GuildObject extends DurableObject<Env> {
   async roster(): Promise<Roster> {
     // A safety net: if the alarm ever stopped rescheduling itself, the next read starts it again, so
     // cooldowns, reminders and the digest can't go quiet for good.
-    if ((await this.ctx.storage.getAlarm()) === null && this.sql.exec('SELECT 1 FROM characters LIMIT 1').toArray().length) {
+    // Not for a retired server, and checked again after the wait: a retire in between has deleted the alarm.
+    if (
+      !this.retired &&
+      (await this.ctx.storage.getAlarm()) === null &&
+      !this.retired &&
+      this.sql.exec('SELECT 1 FROM characters LIMIT 1').toArray().length
+    ) {
       await this.ctx.storage.setAlarm(Math.ceil(Date.now() + 60_000 * Math.min(1, this.scale * 1000))); // a minute, or less when sped up
     }
     return { guildName: this.setting('title') ?? '', characters: this.characters() };
   }
 
-  /** The page's secret key, made the first time someone asks for the page. */
-  async pageKey(): Promise<string> {
+  /** The page's secret key, made the first time someone asks for the page. Nothing for a retired server. */
+  async pageKey(): Promise<string | undefined> {
+    if (this.retired) return undefined;
     let key = this.setting('pageKey');
     if (!key) {
       key = randomKey();
@@ -229,12 +248,21 @@ export class GuildObject extends DurableObject<Env> {
     return key;
   }
 
-  async checkPageKey(key: string): Promise<boolean> {
+  /** Whether this is the page's key, and whether the page has moved to muster. */
+  async pageAccess(key: string): Promise<'open' | 'moved' | 'no'> {
     const stored = this.setting('pageKey');
-    return Boolean(stored) && stored === key;
+    if (!stored || stored !== key) return 'no';
+    return this.retired ? 'moved' : 'open';
+  }
+
+  /** Asked by every interaction's handler: the one place the flag is read for them, and not kept anywhere
+   *  else, since it can change at any moment. */
+  async isRetired(): Promise<boolean> {
+    return this.retired;
   }
 
   async setTitle(actor: Actor, title: string): Promise<Outcome> {
+    if (this.retired) return MOVED;
     if (!actor.manager) return { ok: false, error: 'Naming the page needs Manage Server.' };
     this.setSetting('title', title);
     await this.changed();
@@ -242,6 +270,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async setSkill(actor: Actor, name: string, prof: ProfessionId, skill: number): Promise<Outcome> {
+    if (this.retired) return MOVED;
     let row = this.row(name);
     let isNew = false;
     if (row && row.owner !== actor.id && !actor.manager) {
@@ -283,6 +312,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async dropProfession(actor: Actor, name: string, prof: ProfessionId): Promise<Outcome> {
+    if (this.retired) return MOVED;
     const found = this.editable(actor, name);
     if (!found.ok) return found;
     const { row } = found;
@@ -301,6 +331,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async forget(actor: Actor, name: string): Promise<Outcome> {
+    if (this.retired) return MOVED;
     const found = this.editable(actor, name);
     if (!found.ok) return found;
     const { key, name: shown } = found.row;
@@ -317,6 +348,7 @@ export class GuildObject extends DurableObject<Env> {
   /** Hands a character to someone else, keeping everything logged for it. Its cooldown and stale-entry
    *  messages go to the new owner from then on, since those look the owner up when they're sent. */
   async give(actor: Actor, name: string, to: { id: string; name: string }): Promise<Outcome> {
+    if (this.retired) return MOVED;
     const found = this.editable(actor, name);
     if (!found.ok) return found;
     const { row } = found;
@@ -330,6 +362,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async addRecipe(actor: Actor, name: string, recipeId: number): Promise<Outcome> {
+    if (this.retired) return MOVED;
     const r = recipeById(recipeId);
     if (!r) return { ok: false, error: 'Pick a recipe from the list as you type.' };
     const found = this.editable(actor, name);
@@ -362,6 +395,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async removeRecipe(actor: Actor, name: string, recipeId: number): Promise<Outcome> {
+    if (this.retired) return MOVED;
     const found = this.editable(actor, name);
     if (!found.ok) return found;
     const { row } = found;
@@ -375,6 +409,7 @@ export class GuildObject extends DurableObject<Env> {
   /** Many recipes at once. Ones the character lacks the profession or skill for are skipped and listed,
    *  not refused, so one wrong line in a long paste doesn't lose the rest. */
   async changeRecipes(actor: Actor, name: string, add: number[], remove: number[] = []): Promise<Changes> {
+    if (this.retired) return MOVED;
     const found = this.editable(actor, name);
     if (!found.ok) return found;
     const { row } = found;
@@ -466,6 +501,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async setBounty(actor: Actor, recipe: number, reward: string): Promise<Outcome> {
+    if (this.retired) return MOVED;
     if (!actor.manager) return { ok: false, error: 'Setting bounties needs Manage Server.' };
     const r = recipeById(recipe);
     if (!r) return { ok: false, error: 'Pick a recipe from the list as you type.' };
@@ -483,6 +519,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async removeBounty(actor: Actor, recipe: number): Promise<Outcome> {
+    if (this.retired) return MOVED;
     if (!actor.manager) return { ok: false, error: 'Taking down bounties needs Manage Server.' };
     if (!this.sql.exec('DELETE FROM bounties WHERE recipe = ?', recipe).rowsWritten) return { ok: false, error: 'There’s no bounty on that.' };
     await this.changed();
@@ -541,6 +578,7 @@ export class GuildObject extends DurableObject<Env> {
 
   /** Posts waiting announcements, and the digest when it's due, in the board's channel. */
   private async sendPosts(now: number) {
+    if (this.retired) return;
     const channel = this.setting('boardChannel');
     if (!channel) {
       this.sql.exec('DELETE FROM outbox');
@@ -557,9 +595,11 @@ export class GuildObject extends DurableObject<Env> {
       if (text) this.sql.exec('INSERT INTO outbox (content) VALUES (?)', text);
     }
     for (const post of this.sql.exec<{ id: number; content: string }>('SELECT * FROM outbox ORDER BY id').toArray()) {
+      if (this.retired) return; // the posts not yet sent stay in the outbox, still waiting
       this.sql.exec('DELETE FROM outbox WHERE id = ?', post.id);
       await discordApi(this.env, 'POST', `/channels/${channel}/messages`, { content: post.content, allowed_mentions: { parse: [] } }).catch(() => {});
     }
+    if (this.retired) return;
     this.sql.exec('DELETE FROM events WHERE at < ?', now - 60 * DAY_MS * this.scale);
   }
 
@@ -567,6 +607,7 @@ export class GuildObject extends DurableObject<Env> {
 
   /** A link to tick recipes on the web, for one character, as this person, for two hours. */
   async editLink(actor: Actor, name: string): Promise<{ ok: true; token: string; character: string } | { ok: false; error: string }> {
+    if (this.retired) return MOVED;
     const found = this.editable(actor, name);
     if (!found.ok) return found;
     const now = Date.now();
@@ -590,12 +631,14 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async editView(token: string): Promise<EditView | undefined> {
+    if (this.retired) return undefined; // a checklist that can't be saved is as good as expired
     const link = this.editLinkRow(token);
     const character = link && this.characters().find((c) => nameKey(c.name) === link.key);
     return character && { guildName: this.setting('title') ?? '', character, expires: link.expires };
   }
 
   async editSave(token: string, add: number[], remove: number[]): Promise<Changes> {
+    if (this.retired) return { ok: false, error: 'expired' };
     const link = this.editLinkRow(token);
     const row = link && this.sql.exec<CharacterRow>('SELECT * FROM characters WHERE key = ?', link.key).toArray()[0];
     if (!link || !row) return { ok: false, error: 'expired' };
@@ -625,6 +668,7 @@ export class GuildObject extends DurableObject<Env> {
     // Real cooldowns are whole seconds, but the end-to-end run's scaled clock (a day is 86.4 ms) isn't.
     at = Math.ceil(at);
     const current = await this.ctx.storage.getAlarm();
+    if (this.retired) return; // retired while that waited: it has deleted the alarm, and mustn't find a new one
     if (current === null || at < current || current < Date.now()) await this.ctx.storage.setAlarm(at);
   }
 
@@ -645,6 +689,7 @@ export class GuildObject extends DurableObject<Env> {
   /** After a change: edit the board a little later, so a burst of changes is one edit, and make sure the
    *  daily check is coming. */
   private async changed() {
+    if (this.retired) return;
     if (this.setting('boardMessage')) {
       this.setSetting('boardDirty', '1');
       await this.wake(Date.now() + Number(this.env.BOARD_DELAY_MS ?? BOARD_DELAY_MS));
@@ -655,15 +700,25 @@ export class GuildObject extends DurableObject<Env> {
 
   /** Posts the board in a channel, and takes down the one it replaces. */
   async setBoard(actor: Actor, guildId: string, channelId: string, origin: string): Promise<Outcome> {
+    if (this.retired) return MOVED;
     if (!actor.manager) return { ok: false, error: 'Putting up the board needs Manage Server.' };
     if (!this.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'The board isn’t switched on for this anvil yet.' };
     await this.pageKey();
     this.setSetting('guildId', guildId);
     this.setSetting('origin', origin);
-    const response = await discordApi(this.env, 'POST', `/channels/${channelId}/messages`, boardMessage(await this.roster(), this.pageUrl()!, this.boardExtras()));
+    const roster = await this.roster();
+    if (this.retired) return MOVED; // retired while that waited: nothing is posted
+    const response = await discordApi(this.env, 'POST', `/channels/${channelId}/messages`, boardMessage(roster, this.pageUrl()!, this.boardExtras()));
     if (response.status === 403 || response.status === 404) return { ok: false, error: CANT_POST };
     if (!response.ok) return { ok: false, error: `Discord wouldn’t take the board (${response.status}). Try again in a moment.` };
     const posted = await response.json<{ id: string }>();
+    if (this.retired) {
+      // Retired while Discord took the post: the export holds no record of this message, so take it down
+      // again rather than leave a second board up.
+      const undone = await discordApi(this.env, 'DELETE', `/channels/${channelId}/messages/${posted.id}`).catch(() => undefined);
+      if (!undone || !(undone.ok || undone.status === 404)) console.error(`A board posted as ${posted.id} in ${channelId} during a retire could not be taken down.`);
+      return MOVED;
+    }
     const [oldChannel, oldMessage] = BOARD_SETTINGS.map((name) => this.setting(name));
     this.setSetting('boardChannel', channelId);
     this.setSetting('boardMessage', posted.id);
@@ -676,6 +731,7 @@ export class GuildObject extends DurableObject<Env> {
   }
 
   async stopBoard(actor: Actor): Promise<Outcome> {
+    if (this.retired) return MOVED;
     if (!actor.manager) return { ok: false, error: 'Taking down the board needs Manage Server.' };
     const [channel, message] = BOARD_SETTINGS.map((name) => this.setting(name));
     if (!channel || !message) return { ok: false, error: 'There’s no board up. Post one with /board.' };
@@ -702,42 +758,44 @@ export class GuildObject extends DurableObject<Env> {
     const url = this.pageUrl();
     this.sql.exec("DELETE FROM settings WHERE name = 'boardDirty'");
     if (!channel || !message || !url) return;
-    const response = await discordApi(
-      this.env,
-      'PATCH',
-      `/channels/${channel}/messages/${message}`,
-      boardMessage(await this.roster(), url, this.boardExtras()),
-    );
+    const roster = await this.roster();
+    if (this.retired) return; // retired while that waited: the board stays as it is
+    const response = await discordApi(this.env, 'PATCH', `/channels/${channel}/messages/${message}`, boardMessage(roster, url, this.boardExtras()));
     if (response.status === 403 || response.status === 404) {
-      if (this.setting('boardMessage') === message) this.clearBoard();
+      if (!this.retired && this.setting('boardMessage') === message) this.clearBoard();
       return;
     }
     if (!response.ok) throw new Error(`Discord answered ${response.status} to a board edit.`);
   }
 
   async alarm() {
+    if (this.retired) return; // sends nothing and sets no next run
     const now = Date.now();
     try {
+      // Each step waits on Discord with the object open to other calls, so each starts by looking at
+      // `retired` again, and so does each write that follows a wait.
       await this.cooldownsReady(now);
       await this.nudgeStale(now);
       await this.sendPosts(now);
-      if (this.setting('boardDirty')) {
+      if (!this.retired && this.setting('boardDirty')) {
         try {
           await this.editBoard();
         } catch (e) {
           // Discord busy or rate limited: the board stays dirty, so the next run (shortly) tries again. Not
           // by throwing, which would back the whole alarm off, cooldown messages and all.
           console.error(e);
-          this.setSetting('boardDirty', '1');
+          if (!this.retired) this.setSetting('boardDirty', '1');
         }
       }
     } catch (e) {
       console.error(e);
     } finally {
       // Always set the next run, even after a failure above: a run that threw here would otherwise leave
-      // no alarm at all, and nothing would be due again until someone used the guild.
-      const next = this.nextAlarm(Date.now());
-      if (next !== undefined) await this.ctx.storage.setAlarm(next);
+      // no alarm at all, and nothing would be due again until someone used the guild. Not once retired.
+      if (!this.retired) {
+        const next = this.nextAlarm(Date.now());
+        if (next !== undefined) await this.ctx.storage.setAlarm(next);
+      }
     }
   }
 
@@ -772,7 +830,8 @@ export class GuildObject extends DurableObject<Env> {
     return this.sql.exec<RequestRow>("SELECT * FROM requests WHERE status IN ('open', 'claimed')").toArray();
   }
 
-  async openRequest(actor: Actor, recipe: number, body: string, quantity = 1): Promise<RequestRow> {
+  async openRequest(actor: Actor, recipe: number, body: string, quantity = 1): Promise<{ ok: true; row: RequestRow } | { ok: false; error: string }> {
+    if (this.retired) return MOVED;
     const now = Date.now();
     const row = this.sql
       .exec<RequestRow>(
@@ -787,12 +846,13 @@ export class GuildObject extends DurableObject<Env> {
       )
       .one();
     await this.changed();
-    return row;
+    return { ok: true, row };
   }
 
   /** A button pressed on a request. Anyone can take one on; the person making it, the asker, or someone
    *  with Manage Server can finish or let it go; only the asker (or Manage Server) can cancel it. */
   async requestAction(actor: Actor, id: number, action: RequestAction): Promise<{ ok: true; row: RequestRow } | { ok: false; error: string }> {
+    if (this.retired) return MOVED;
     const row = this.sql.exec<RequestRow>('SELECT * FROM requests WHERE id = ?', id).toArray()[0];
     if (!row) return { ok: false, error: 'That request is gone.' };
     const isAsker = row.asker === actor.id;
@@ -843,6 +903,7 @@ export class GuildObject extends DurableObject<Env> {
 
   /** The crafter's note on a request they've taken: a price, "free for guild", what to bring. */
   async noteRequest(actor: Actor, id: number, note: string): Promise<{ ok: true; row: RequestRow } | { ok: false; error: string }> {
+    if (this.retired) return MOVED;
     const row = this.sql.exec<RequestRow>('SELECT * FROM requests WHERE id = ?', id).toArray()[0];
     if (!row || row.status !== 'claimed') return { ok: false, error: 'Only a request someone’s making can have a note.' };
     if (row.claimer !== actor.id) return { ok: false, error: `Only ${row.claimer_name} can add a note to this one.` };
@@ -872,6 +933,7 @@ export class GuildObject extends DurableObject<Env> {
 
   /** Someone used a cooldown: it's ready again after its full length, or `hoursLeft` if they say so. */
   async useCooldown(actor: Actor, name: string, key: string, hoursLeft?: number): Promise<Outcome> {
+    if (this.retired) return MOVED;
     const cd = cooldownByKey(key);
     if (!cd) return { ok: false, error: `Pick one from the list: ${COOLDOWNS.map((c) => c.name).join(', ')}.` };
     const found = this.editable(actor, name);
@@ -893,22 +955,23 @@ export class GuildObject extends DurableObject<Env> {
     return { ok: true, message: `${character.name}’s ${cd.name} is ready again <t:${Math.floor(ends / 1000)}:R>. I’ll message you then.` };
   }
 
-  /** Cooldowns that have come ready: a message to each owner, once. */
+  /** Cooldowns that have come ready: a message to each owner, once. Each owner's are marked and sent in
+   *  turn, so a retire that lands while one message is on its way leaves the others unmarked and still due. */
   private async cooldownsReady(now: number) {
-    const due = this.timers().filter((t) => t.ends <= now);
-    const fresh = due.filter(
-      (t) =>
-        this.sql.exec(
-          'UPDATE cooldowns SET notified = 1 WHERE character = ? AND cooldown = ? AND notified = 0',
-          t.key,
-          t.cooldown,
-        ).rowsWritten,
-    );
-    if (!fresh.length) return;
-    if (this.setting('boardMessage')) this.setSetting('boardDirty', '1');
     const byOwner = new Map<string, CooldownTimer[]>();
-    for (const t of fresh) byOwner.set(t.owner, [...(byOwner.get(t.owner) ?? []), t]);
-    for (const [owner, list] of byOwner) {
+    for (const t of this.timers().filter((t) => t.ends <= now)) byOwner.set(t.owner, [...(byOwner.get(t.owner) ?? []), t]);
+    for (const [owner, due] of byOwner) {
+      if (this.retired) return;
+      const list = due.filter(
+        (t) =>
+          this.sql.exec(
+            'UPDATE cooldowns SET notified = 1 WHERE character = ? AND cooldown = ? AND notified = 0',
+            t.key,
+            t.cooldown,
+          ).rowsWritten,
+      );
+      if (!list.length) continue;
+      if (this.setting('boardMessage')) this.setSetting('boardDirty', '1');
       const what = list.map((t) => `${t.character}’s ${t.name}`).join(', ');
       await this.dm(owner, `${what} ${list.length === 1 ? 'is' : 'are'} ready again (${this.guildLabel()}).`);
     }
@@ -917,6 +980,7 @@ export class GuildObject extends DurableObject<Env> {
   // ---------- Stale reminders ----------
 
   async setReminders(actor: Actor, on: boolean): Promise<Outcome> {
+    if (this.retired) return MOVED;
     this.sql.exec(
       'INSERT INTO people (owner, reminders) VALUES (?, ?) ON CONFLICT (owner) DO UPDATE SET reminders = excluded.reminders',
       actor.id,
@@ -933,7 +997,7 @@ export class GuildObject extends DurableObject<Env> {
   /** Once a day: anyone whose characters haven't changed in a month gets one message about it, and not
    *  another for a month. */
   private async nudgeStale(now: number) {
-    if (!this.env.DISCORD_BOT_TOKEN) return;
+    if (!this.env.DISCORD_BOT_TOKEN || this.retired) return;
     const last = Number(this.setting('nudgeCheck') ?? 0);
     if (now - last < DAY_MS * this.scale) return;
     this.setSetting('nudgeCheck', String(now));
@@ -942,6 +1006,7 @@ export class GuildObject extends DurableObject<Env> {
     const byOwner = new Map<string, Character[]>();
     for (const c of stale) byOwner.set(c.owner, [...(byOwner.get(c.owner) ?? []), c]);
     for (const [owner, list] of byOwner) {
+      if (this.retired) return; // after the last owner's message: nothing recorded or sent for the rest
       const person = this.sql.exec<{ reminders: number; nudged: number }>('SELECT * FROM people WHERE owner = ?', owner).toArray()[0];
       if (person && (!person.reminders || person.nudged > staleBefore)) continue;
       this.sql.exec(
@@ -964,5 +1029,77 @@ export class GuildObject extends DurableObject<Env> {
         ].join('\n'),
       );
     }
+  }
+
+  // ---------- Moving to muster (the admin routes in worker/index.ts) ----------
+
+  private moveState(): { retired: boolean; boardChannel: string | null; boardMessage: string | null } {
+    return { retired: this.retired, boardChannel: this.setting('boardChannel') ?? null, boardMessage: this.setting('boardMessage') ?? null };
+  }
+
+  async moveStatus() {
+    return this.moveState();
+  }
+
+  /** From now on nothing here writes and nothing is sent. Sets the flag and deletes the alarm, both before
+   *  any wait, and does nothing else: the board is left as it is (board-down is the only thing that takes
+   *  it down). A run already waiting on Discord sees the flag after its wait. Safe to repeat. */
+  async retire() {
+    this.setSetting('retired', '1');
+    const deleted = this.ctx.storage.deleteAlarm();
+    await deleted;
+    return this.moveState();
+  }
+
+  /** Undoes a retire, and wakes the alarm the way a change does. Safe to repeat. */
+  async unretire() {
+    if (this.retired) {
+      this.sql.exec("DELETE FROM settings WHERE name = 'retired'");
+      await this.changed();
+    }
+    return this.moveState();
+  }
+
+  /** Deletes the board's message, for a retired server only. `boardMessage` is forgotten only once Discord
+   *  says it is gone (2xx or 404); any other answer leaves it, so a repeat tries again. `boardChannel` stays. */
+  async boardDown(): Promise<{ ok: true; deleted: boolean } | { ok: false; error: string; retired?: false; discord?: number }> {
+    if (!this.retired) return { ok: false, error: 'Retire the server first.', retired: false };
+    const [channel, message] = BOARD_SETTINGS.map((name) => this.setting(name));
+    if (!message) return { ok: true, deleted: false };
+    if (!channel || !this.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'There’s no channel or bot token to delete the board with.' };
+    let status: number;
+    try {
+      status = (await discordApi(this.env, 'DELETE', `/channels/${channel}/messages/${message}`)).status;
+    } catch {
+      return { ok: false, error: 'Discord couldn’t be reached.' };
+    }
+    if (!((status >= 200 && status < 300) || status === 404)) return { ok: false, error: `Discord answered ${status}.`, discord: status };
+    if (this.setting('boardMessage') === message) this.sql.exec("DELETE FROM settings WHERE name = 'boardMessage'");
+    return { ok: true, deleted: true };
+  }
+
+  /** Every row of every table but the edit links (two-hour passwords), and every setting, read in one
+   *  turn with no wait, so it is one moment of the server. */
+  async exportData(server: string) {
+    const all = (table: string, order: string) => this.sql.exec(`SELECT * FROM ${table} ORDER BY ${order}`).toArray();
+    return {
+      version: 1,
+      server,
+      exportedAt: Date.now(),
+      retired: this.retired,
+      tables: {
+        characters: all('characters', 'key'),
+        skills: all('skills', 'character, profession'),
+        recipes: all('recipes', 'character, recipe'),
+        last_used: all('last_used', 'owner'),
+        requests: all('requests', 'id'),
+        cooldowns: all('cooldowns', 'character, cooldown'),
+        people: all('people', 'owner'),
+        events: all('events', 'id'),
+        outbox: all('outbox', 'id'),
+        bounties: all('bounties', 'recipe'),
+      },
+      settings: Object.fromEntries(this.sql.exec<{ name: string; value: string }>('SELECT name, value FROM settings ORDER BY name').toArray().map((r) => [r.name, r.value])),
+    };
   }
 }

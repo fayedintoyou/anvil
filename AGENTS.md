@@ -22,7 +22,15 @@
 - Calls to Discord as the bot (`discordApi`, with `DISCORD_BOT_TOKEN`) all happen in the Durable Object's
   alarm: board edits (a burst of changes is one edit), cooldown messages, posts, and the daily stale
   check. Requests bring the alarm earlier with `wake()`; each run then sets its own next run outright from
-  everything due (`nextAlarm`), rather than trusting `getAlarm` from inside a run.
+  everything due (`nextAlarm`), rather than trusting `getAlarm` from inside a run. The exceptions: `/board`
+  posts and takes down boards itself, and two admin routes (`guilds`, which asks Discord for
+  `users/@me/guilds`, and `commands/clear`, which empties the app's global commands) call it from the Worker.
+- A server can be retired (docs/moving-to-muster.md): the `retired` setting, read from the object each time
+  and never cached. Every method of the object that writes starts with `if (this.retired) return MOVED`, and
+  the alarm and `setBoard` look again after each wait on Discord, before the next write or send. A new method
+  that writes needs the same line, and a new wait in the alarm needs the same look after it.
+- The `/api/admin/` routes (guilds, export, retire, board-down, commands/clear) exist only while the Worker
+  secret `MIGRATE_KEY` is set, and answer a plain 404 to everything else; delete the secret when the move is over.
 - `src/core/crafting.json` and `src/core/wowhead.json` are generated: `npm run recipes`, then `npm run
   wowhead` (item names and cooldown lengths from Wowhead's Forever tooltips). `npm run audit` checks the list.
 - `/recipe edit` links (`/e/<server>/<token>`) act as the person who asked, for two hours. Treat the token

@@ -11,6 +11,7 @@ import {
   memberOf,
   message,
   modal,
+  MOVING,
   modalText,
   updateMessage,
   type Interaction,
@@ -54,7 +55,14 @@ function guild(env: Env, i: Interaction) {
   return env.GUILDS.getByName(i.guild_id!);
 }
 
+/** A server whose crafting has moved to muster answers everything with one private line. Asked of the
+ *  object each time: the flag is never kept here, since a retire can land between two interactions. */
+async function moved(env: Env, i: Interaction): Promise<boolean> {
+  return Boolean(i.guild_id) && (await guild(env, i).isRetired());
+}
+
 export async function autocomplete(env: Env, i: Interaction) {
+  if (await moved(env, i)) return choices([]);
   const { sub, options } = commandOptions(i);
   const focused = options.find((o) => o.focused);
   const typed = String(focused?.value ?? '');
@@ -136,6 +144,7 @@ export async function autocomplete(env: Env, i: Interaction) {
 }
 
 export async function command(env: Env, i: Interaction, origin: string) {
+  if (await moved(env, i)) return message(MOVING);
   const actor = actorOf(i);
   if (!i.guild_id || !actor) return message('Use anvil in your guild’s Discord server, not in a direct message.');
   const name = i.data?.name;
@@ -154,7 +163,9 @@ export async function command(env: Env, i: Interaction, origin: string) {
     const note = String(get(options, 'note') ?? '').trim();
     const quantity = Number(get(options, 'quantity') ?? 1) || 1;
     const { text, mention } = wantText(r, whoCan(r, (await g.roster()).characters), actor.id, note, quantity);
-    const { content, components } = requestMessage(await g.openRequest(actor, r.id, text, quantity));
+    const made = await g.openRequest(actor, r.id, text, quantity);
+    if (!made.ok) return message(made.error);
+    const { content, components } = requestMessage(made.row);
     const reply = message(content, { ephemeral: false, mention });
     return { ...reply, data: { ...reply.data, components } };
   }
@@ -216,12 +227,15 @@ export async function command(env: Env, i: Interaction, origin: string) {
       named = `The page is now called **${value}**.\n\n`;
     }
     const key = await g.pageKey();
+    if (!key) return message(MOVING);
     return message(`${named}The guild page: ${origin}/g/${i.guild_id}/${key}\nNew to anvil? \`/help\` explains how it works.`);
   }
 
   if (name === 'help') {
     const topic = HELP_TOPICS.find((t) => t.key === get(options, 'topic'))?.key ?? 'start';
-    const page = `${origin}/g/${i.guild_id}/${await g.pageKey()}`;
+    const key = await g.pageKey();
+    if (!key) return message(MOVING);
+    const page = `${origin}/g/${i.guild_id}/${key}`;
     return message(helpText(topic, page), { ephemeral: get(options, 'share') !== true });
   }
 
@@ -298,6 +312,7 @@ function reply(outcome: { ok: true; message: string } | { ok: false; error: stri
 /** The paste box's answer: every line matched to a recipe the character could have, then logged. Or
  *  the note a crafter puts on a request they've taken. */
 export async function modalSubmit(env: Env, i: Interaction) {
+  if (await moved(env, i)) return message(MOVING);
   const actor = actorOf(i);
   const id = i.data?.custom_id ?? '';
   const noteFor = /^reqnote:(\d+)$/.exec(id);
@@ -322,6 +337,7 @@ const NOTE = 'note';
 /** A button on a /want post. The post is rewritten to match; finishing one also pings the asker, in a
  *  message of its own, since edits don't ping. That ping goes out after the reply, through `later`. */
 export async function component(env: Env, i: Interaction, later: (work: Promise<unknown>) => void) {
+  if (await moved(env, i)) return message(MOVING);
   const actor = actorOf(i);
   const m = /^req:(\d+):(\w+)$/.exec(i.data?.custom_id ?? '');
   // A raid prep's button: post a request for that many, as if they'd run /want.
@@ -332,7 +348,9 @@ export async function component(env: Env, i: Interaction, later: (work: Promise<
     const g = guild(env, i);
     const quantity = Math.min(Number(prep[2]), 200);
     const { text, mention } = wantText(r, whoCan(r, (await g.roster()).characters), actor.id, 'for the raid', quantity);
-    const { content, components } = requestMessage(await g.openRequest(actor, r.id, text, quantity));
+    const made = await g.openRequest(actor, r.id, text, quantity);
+    if (!made.ok) return message(made.error);
+    const { content, components } = requestMessage(made.row);
     const posted = message(content, { ephemeral: false, mention });
     return { ...posted, data: { ...posted.data, components } };
   }
